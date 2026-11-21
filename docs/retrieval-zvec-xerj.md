@@ -87,6 +87,13 @@ xerj search --prefix ziwei-rules "忌 = 关键失效算子"
 （判据：搜本轮新写入的句子 → `no match`，同时老句子仍命中）。而 `check-matter-lexicon.py` /
 `check-site-drift.py` 抓不到这种漂移——它们只比对仓内文件，不比对 xerj 索引。
 
+**复核（2026-11-22，本轮改了 `docs/site-data.md`）**：节点在跑，增量重跑 `xerj autoindex docs --prefix ziwei-rules`
+→ `ok=true files=3 records=124 wall=20.1s`；重跑前搜新句只命中 `charts.js`/`app.js`（score 1.00 噪声），
+重跑后命中 `site-data.md:28`（score 1002.00）。旧句回归未受影响：
+`忌 = 关键失效算子` → `core-factors.md:1`（2002.00）、`以前缺盘只打印 skip (missing) 然后继续` → `site-data.md:19`（2002.00）。
+注意：search 自动读的 admin key 与 9200 节点命令行里的 data dir 盘符不同名（跨盘同名目录），
+指纹一致，所以检索结果不受影响（前一节已述）。
+
 **查询写法**：写一句原文连续片段最好命中；把多个中文词用空格拼成 OR 时弱命中会混进
 `app.js` / `index.html`（score `1.00`）。看到 `1.00` 就换成原文整句重查，别当成语料缺失。
 
