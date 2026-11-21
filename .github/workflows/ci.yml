@@ -65,6 +65,10 @@ jobs:
       # 而 BOM、无分号、多余空白这类无害格式变体必须放行（否则规则会变成只会喊狼来了）。
       - name: 静态站漂移自测（集合/顺序/字段/顶层/缺盘/格式负例打红）
         run: python scripts/check-site-drift.py --selftest
+      # 演示页盘清单不自己 glob：必须取 build_site.CHARTS，缺盘要显式点名。
+      # 规则被改回「按目录发现」或缺盘又被静默吃掉时，这里先红。
+      - name: 演示页盘清单与 build_site.CHARTS 同源（缺盘不静默）
+        run: python web/server.py --selftest
       - name: 白话与提示包冒烟
         run: python scripts/smoke.py
       - name: 提示词瘦身回归（星曜不重复 + 宽泛提问不铺满）

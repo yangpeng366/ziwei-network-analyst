@@ -1,7 +1,8 @@
 # 静态站数据与缺盘纪律
 
 `docs/data/charts.js` 由 `scripts/build_site.py` 生成，`scripts/check-site-drift.py` 校验它与代码生成结果一致。
-两份脚本共用 `build_site.CHARTS` 这一份盘清单，也是「缺 fixture 怎么办」的唯一判据。
+三份脚本共用 `build_site.CHARTS` 这一份盘清单，也是「缺 fixture 怎么办」的唯一判据：
+静态站构建、漂移校验、以及本地演示页 `web/server.py`（`--list-fixtures` / `/api/fixtures`）都只认它。
 
 ## 两类 fixture
 
@@ -39,6 +40,22 @@ CI 按默认口径跑：`build_site.py` + `--selftest` + `check-site-drift.py` +
 - 想本地看三盘全量站：跑 `build_site.py --strict`，只看不提交；
 - **不要提交这份本地产物**：发布站与仓都是公开的，真实生辰不该进公开 `charts.js`；
   提交了 CI 也会按预期报漂移（CI 上没有真实盘），这就是缺盘留痕在起作用。
+
+## 演示页与静态站同源
+
+`web/server.py` 以前自己 glob `fixtures/` 发现盘（`sample-chart` + `calibration/community-*` + `real-1990/` 前 36 张），
+和静态站是两套判据：id 对不上、演示页能选到站点上没有的盘、站点缺盘也不影响演示。
+现在演示页可选盘就是 `build_site.CHARTS` 里实际存在的那几张，`/api/fixtures` 同时返回 `missing`（相对路径），
+与产物 `missing_charts` 同口径；缺盘不再静默消失。
+
+- 演示盘 id 跟着 `ChartSpec.id` 走（`sample` / `real-a` / `real-b`），不再用文件名（旧 `sample-chart` 已弃用）。
+- `fixtures/calibration/community-*.json` 只服务 F1 校准回归，不在 `CHARTS` 里，因此不上演示页。
+  要让它们可演示，得作为 `ChartSpec` 正式进 `CHARTS`（静态站会多两盘，需重生 `charts.js` 并接受公开站变化）。
+
+```powershell
+python web/server.py --list-fixtures        # 不起服务，直接看可选盘 + 缺盘
+python web/server.py --selftest             # 盘清单只认 CHARTS 的负例自测（CI 跑这条）
+```
 
 ## 回滚
 
