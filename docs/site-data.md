@@ -28,7 +28,8 @@
 python scripts/build_site.py                  # 缺仓内必需盘 -> 打红退出 1，不写 charts.js
 python scripts/build_site.py --strict         # 本地私有盘也缺 -> 打红（本地全量站构建用）
 python scripts/build_site.py --allow-missing  # 显式放行缺盘（产物不完整；WARN 仍在）
-python scripts/build_site.py --selftest       # 负例自测：缺必需盘必打红、缺本地盘必入 missing_charts
+python scripts/build_site.py --allow-duplicate-birth  # 显式放行「同生辰多盘」（C1 默认打红；WARN 仍在）
+python scripts/build_site.py --selftest       # 负例自测：缺必需盘必打红、缺本地盘必入 missing_charts、同生辰两盘必打红
 python scripts/check-site-drift.py            # 缺必需盘先打红；一致 -> OK
 python scripts/check-site-drift.py --selftest # 漂移/缺盘留痕/格式负例自测
 ```
@@ -85,6 +86,19 @@ CI 按默认口径跑：`build_site.py` + `--selftest` + `check-site-drift.py` +
 - `scripts/build_site.py --selftest` 增两条断言：`CHARTS` 内 id/path 不重复；`fixtures/calibration/` 下存在的盘不在 `CHARTS` 里。
   谁把校准盘塞进 `CHARTS`，自测先红，并提示先改本节判据。
 - 已存在的 `web/server.py --selftest` 负例保持不动，两处口径一致。
+
+### C1 已落成断言（2026-11-27）
+
+C1 以前只是本节的文字判据，靠人读；现在由构建强制：
+
+- **判据实现**：`build_site.birth_key()` 只取 `year/month/day/hour/gender/city`（`name`/`note`/`longitude` 不参与判重），
+  `find_duplicate_births()` 扫产物 `charts`。重复 → 抛 `DuplicateBirthError`，CLI 打印
+  `BUILD FAIL：birthInfo 重复：a=b（1990 5 15 4 male 成都）` 并退出 1，**不写** `charts.js`。
+- **负例自测**：`build_site.py --selftest` 端到端拷贝两份同生辰 fixture → 必红且点名两盘；
+  另测 `birth_key` 无视标签字段、不同生辰不误报、`allow_duplicates=True` 才放行。
+- **放行口**：`--allow-duplicate-birth` 显式降级为 stderr `WARN`（与 `--allow-missing` 同风格）；不加即红。
+- **同一判据覆盖漂移校验**：`check-site-drift.py` 捕获同一异常，输出 `SITE DATA FAIL`，不再抛 traceback。
+- 产物结构不变（无新增顶层字段），因此 `charts.js` 无需重生成。
 
 ### 何时重议（满足任一才翻案）
 

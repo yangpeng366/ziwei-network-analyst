@@ -61,6 +61,14 @@ SWEEP_FROM, SWEEP_TO = 2015, 2050
 
 MISSING_HINT = "修法：补齐 fixture；确要生成不完整站请显式加 --allow-missing"
 
+# C1 生盘独立（docs/site-data.md「calibration 两盘是否入 CHARTS」）：这些字段相同就是同一张「生盘」。
+# name/note 是标签，longitude 随 city 走，都不参与判重——只认读者在页面上看到的那几个生辰字段。
+BIRTH_KEY_FIELDS = ("year", "month", "day", "hour", "gender", "city")
+DUPLICATE_BIRTH_HINT = (
+    "修法：给盘换一张独立生辰的 fixture，或从 CHARTS 移除；"
+    "确要生成「同生辰多盘」请显式加 --allow-duplicate-birth（会 WARN）"
+)
+
 
 class MissingFixtureError(RuntimeError):
     """必需 fixture 缺失：拒绝生成，避免站点静默少盘。"""
@@ -68,6 +76,38 @@ class MissingFixtureError(RuntimeError):
     def __init__(self, specs: Sequence[ChartSpec]) -> None:
         self.specs = list(specs)
         super().__init__("缺少必需 fixture：" + "、".join(s.id for s in self.specs))
+
+
+class DuplicateBirthError(RuntimeError):
+    """产物内两张盘 birthInfo 相同（C1 生盘独立被破坏）：拒绝生成。
+
+    站点按盘逐张展示，同生辰多盘会让读者以为「同一张盘算出不同结论」。
+    """
+
+    def __init__(self, groups: Sequence[tuple[tuple, list[str]]]) -> None:
+        self.groups = [(tuple(key), list(ids)) for key, ids in groups]
+        detail = "；".join(
+            "{}（{}）".format("=".join(ids), format_birth_key(key)) for key, ids in self.groups
+        )
+        super().__init__("birthInfo 重复：" + detail)
+
+
+def birth_key(birth: dict | None) -> tuple:
+    """生盘身份键：只取 BIRTH_KEY_FIELDS，缺字段按 None 处理（不算「不同」）。"""
+    b = birth or {}
+    return tuple(b.get(field) for field in BIRTH_KEY_FIELDS)
+
+
+def format_birth_key(key: tuple) -> str:
+    return " ".join(str(v) for v in key)
+
+
+def find_duplicate_births(charts: Sequence[dict]) -> list[tuple[tuple, list[str]]]:
+    """产物内 birthInfo 重复的盘组（C1）。入参是 payload['charts']，判其中的 birth 子字典。"""
+    seen: dict[tuple, list[str]] = {}
+    for chart in charts:
+        seen.setdefault(birth_key(chart.get("birth")), []).append(str(chart.get("id") or "?"))
+    return [(key, ids) for key, ids in seen.items() if len(ids) > 1]
 
 
 def _force_utf8_stdout() -> None:
@@ -120,8 +160,13 @@ def build_payload(
     charts: Sequence[ChartSpec] | None = None,
     strict: bool = True,
     log: bool = True,
+    allow_duplicates: bool = False,
 ) -> dict:
-    """生成站点数据。strict=True 时必需 fixture 缺失直接抛错（默认，不写盘）。"""
+    """生成站点数据。
+
+    strict=True：必需 fixture 缺失直接抛 MissingFixtureError（默认，不写盘）。
+    allow_duplicates=False：产物内 birthInfo 重复直接抛 DuplicateBirthError（C1 生盘独立）。
+    """
     specs = tuple(CHARTS if charts is None else charts)
     missing_required, missing_local = collect_missing(specs)
     if missing_required and strict:
@@ -136,6 +181,7 @@ def build_payload(
     missing_ids = {s.id for s in missing_required} | {s.id for s in missing_local}
 
     out_charts = []
+    added: list[tuple[str, str]] = []
     for spec in specs:
         if spec.id in missing_ids:
             continue
@@ -198,7 +244,19 @@ def build_payload(
             "meta": (hg.get("meta") or {}),
         }
         out_charts.append(base)
-        if log:
+        added.append((cid, label))
+
+    # C1 生盘独立：产物里同生辰两张盘 = 站点自相矛盾。默认打红，显式放行才 WARN。
+    duplicates = find_duplicate_births(out_charts)
+    if duplicates:
+        if not allow_duplicates:
+            raise DuplicateBirthError(duplicates)
+        print("WARN 产物内 birthInfo 重复（--allow-duplicate-birth 放行）：", file=sys.stderr)
+        for key, ids in duplicates:
+            print("  - {}（{}）".format("=".join(ids), format_birth_key(key)), file=sys.stderr)
+
+    if log:
+        for cid, label in added:
             print("added:", cid, label)
 
     data = {
@@ -244,14 +302,15 @@ USAGE = """用法：
   python scripts/build_site.py                  # 缺必需 fixture -> 打红退出 1，且不写 charts.js
   python scripts/build_site.py --strict         # 本地私有盘（real-1990）也缺 -> 打红（全量站构建用）
   python scripts/build_site.py --allow-missing  # 显式放行缺盘（产物不完整，仅应急；会打印 WARN）
-  python scripts/build_site.py --selftest       # 规则自测：缺必需盘必打红、缺本地盘必入 missing_charts
+  python scripts/build_site.py --allow-duplicate-birth  # 显式放行「同生辰多盘」（C1 默认打红；会打印 WARN）
+  python scripts/build_site.py --selftest       # 规则自测：缺必需盘必打红、缺本地盘必入 missing_charts、同生辰两盘必打红
 """
 
 
 def main(argv: list[str] | None = None) -> int:
     _force_utf8_stdout()
     args = list(sys.argv[1:] if argv is None else argv)
-    strict_local = allow_missing = False
+    strict_local = allow_missing = allow_duplicates = False
     for arg in args:
         if arg in ("--selftest", "selftest"):
             return _selftest()
@@ -262,6 +321,8 @@ def main(argv: list[str] | None = None) -> int:
             strict_local = True
         elif arg == "--allow-missing":
             allow_missing = True
+        elif arg == "--allow-duplicate-birth":
+            allow_duplicates = True
         else:
             print("未知参数：{}".format(arg))
             print(USAGE)
@@ -279,7 +340,12 @@ def main(argv: list[str] | None = None) -> int:
         print("  {}；或去掉 --strict 只告警".format(MISSING_HINT))
         return 1
 
-    data = build_payload(strict=not allow_missing)
+    try:
+        data = build_payload(strict=not allow_missing, allow_duplicates=allow_duplicates)
+    except DuplicateBirthError as exc:
+        print("BUILD FAIL：{}，拒绝写 {}".format(exc, rel_path(OUT)))
+        print("  " + DUPLICATE_BIRTH_HINT)
+        return 1
     path = write_payload(data)
     print("wrote:", rel_path(path), path.stat().st_size, "bytes")
     if data.get("missing_charts"):
@@ -345,12 +411,62 @@ def _selftest() -> int:
     expect("calibration 盘存在但不在 CHARTS（否则先改 docs/site-data.md 判据与 web/server 负例）",
            (bool(calib_on_disk), calib_in_charts), (True, []))
 
+    # C1 生盘独立：产物内 birthInfo 重复必须打红（docs/site-data.md「C1 生盘独立」）。
+    same = {"year": 1990, "month": 5, "day": 15, "hour": 4, "gender": "male", "city": "x"}
+    expect("birth_key 只认生辰字段（name/note/longitude 不参与判重）",
+           birth_key({**same, "name": "a", "note": "calibration:x", "longitude": 104.06}),
+           birth_key(same))
+    expect("birth_key 生辰不同则键不同", birth_key({**same, "hour": 6}) != birth_key(same), True)
+    expect("find_duplicate_births 点名重复组",
+           [ids for _, ids in find_duplicate_births([
+               {"id": "a", "birth": same},
+               {"id": "b", "birth": dict(same)},
+               {"id": "c", "birth": {**same, "gender": "female"}},
+           ])], [["a", "b"]])
+    expect("单盘/不同生辰不误报",
+           find_duplicate_births([{"id": "a", "birth": same}, {"id": "c", "birth": {**same, "hour": 6}}]), [])
+
+    # 端到端负例：真拷贝两份同生辰 fixture，build_payload 必须抛 DuplicateBirthError 且点名两盘
+    import tempfile
+
+    template = json.loads(ok_path.read_text(encoding="utf-8"))
+    with tempfile.TemporaryDirectory() as tmp:
+        tdir = Path(tmp)
+
+        def dump(name: str, patch: dict) -> Path:
+            chart = json.loads(json.dumps(template))
+            chart["birthInfo"] = {**(chart.get("birthInfo") or {}), **patch}
+            path = tdir / name
+            path.write_text(json.dumps(chart, ensure_ascii=False), encoding="utf-8")
+            return path
+
+        twins = [
+            ChartSpec("twin-1", "同生辰盘 1", dump("twin-1.json", {})),
+            ChartSpec("twin-2", "同生辰盘 2", dump("twin-2.json", {"name": "另一份拷贝"})),
+        ]
+        try:
+            build_payload(twins, strict=True, log=False)
+            got_dup: object = "未抛错"
+        except DuplicateBirthError as exc:
+            got_dup = [ids for _, ids in exc.groups]
+        expect("产物内 birthInfo 重复 -> 抛 DuplicateBirthError 且点名两盘", got_dup, [["twin-1", "twin-2"]])
+        expect("显式放行重复（allow_duplicates）才产出两盘",
+               [c["id"] for c in build_payload(twins, log=False, allow_duplicates=True)["charts"]],
+               ["twin-1", "twin-2"])
+
+        distinct = [
+            ChartSpec("dist-1", "不同生辰盘 1", dump("dist-1.json", {})),
+            ChartSpec("dist-2", "不同生辰盘 2", dump("dist-2.json", {"hour": 6})),
+        ]
+        expect("不同生辰两盘不误报",
+               [c["id"] for c in build_payload(distinct, log=False)["charts"]], ["dist-1", "dist-2"])
+
     if failures:
         print("SITE BUILD SELFTEST FAIL：{}/{} 条不符".format(len(failures), total))
         for item in failures:
             print("  - " + item)
         return 1
-    print("SITE BUILD SELFTEST OK：{} 项（缺必需盘打红、缺本地盘入 missing_charts、齐备不误报、CHARTS 不含校准盘）".format(total))
+    print("SITE BUILD SELFTEST OK：{} 项（缺必需盘打红、缺本地盘入 missing_charts、齐备不误报、CHARTS 不含校准盘、同生辰两盘打红）".format(total))
     return 0
 
 

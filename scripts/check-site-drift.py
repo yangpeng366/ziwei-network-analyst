@@ -19,6 +19,8 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "scripts"))
 from build_site import (  # noqa: E402
     OUT,
+    DUPLICATE_BIRTH_HINT,
+    DuplicateBirthError,
     MissingFixtureError,
     build_payload,
     collect_missing,
@@ -232,6 +234,10 @@ def main(argv: list[str] | None = None) -> int:
         fresh = build_payload()
     except MissingFixtureError as exc:
         print("SITE DATA FAIL：{}".format(exc))
+        return 1
+    except DuplicateBirthError as exc:
+        print("SITE DATA FAIL：{}".format(exc))
+        print("  " + DUPLICATE_BIRTH_HINT)
         return 1
     diff = describe_diff(committed, fresh)
     if diff is None:
