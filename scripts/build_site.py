@@ -333,12 +333,24 @@ def _selftest() -> int:
            all(not m["path"].startswith(("/", "\\")) and ":" not in m["path"]
                for m in data["missing_charts"]), True)
 
+    # 判据固化（docs/site-data.md「calibration 两盘是否入 CHARTS」）：CHARTS 是演示集合，
+    # 校准盘是回归器材。谁把器材当展品塞进来，这里先红。
+    expect("CHARTS 内 id 不重复",
+           len({s.id for s in CHARTS}), len(CHARTS))
+    expect("CHARTS 内 path 不重复",
+           len({str(s.path).lower() for s in CHARTS}), len(CHARTS))
+    calib_dir = (ROOT / "fixtures" / "calibration").resolve()
+    calib_on_disk = sorted(p.name for p in calib_dir.glob("community-*.json"))
+    calib_in_charts = [s.id for s in CHARTS if calib_dir in Path(s.path).resolve().parents]
+    expect("calibration 盘存在但不在 CHARTS（否则先改 docs/site-data.md 判据与 web/server 负例）",
+           (bool(calib_on_disk), calib_in_charts), (True, []))
+
     if failures:
         print("SITE BUILD SELFTEST FAIL：{}/{} 条不符".format(len(failures), total))
         for item in failures:
             print("  - " + item)
         return 1
-    print("SITE BUILD SELFTEST OK：{} 项（缺必需盘打红、缺本地盘入 missing_charts、齐备不误报）".format(total))
+    print("SITE BUILD SELFTEST OK：{} 项（缺必需盘打红、缺本地盘入 missing_charts、齐备不误报、CHARTS 不含校准盘）".format(total))
     return 0
 
 

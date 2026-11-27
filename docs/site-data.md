@@ -49,8 +49,51 @@ CI 按默认口径跑：`build_site.py` + `--selftest` + `check-site-drift.py` +
 与产物 `missing_charts` 同口径；缺盘不再静默消失。
 
 - 演示盘 id 跟着 `ChartSpec.id` 走（`sample` / `real-a` / `real-b`），不再用文件名（旧 `sample-chart` 已弃用）。
-- `fixtures/calibration/community-*.json` 只服务 F1 校准回归，不在 `CHARTS` 里，因此不上演示页。
-  要让它们可演示，得作为 `ChartSpec` 正式进 `CHARTS`（静态站会多两盘，需重生 `charts.js` 并接受公开站变化）。
+- `fixtures/calibration/community-*.json` 只服务 F1 校准回归，不在 `CHARTS` 里，因此不上演示页；
+  取舍判据与结论见下节「calibration 两盘是否入 CHARTS」。
+
+## calibration 两盘是否入 CHARTS（判据 + 结论）
+
+对象：`fixtures/calibration/community-high.json`、`community-low.json`
+（由 `scripts/make-calibration-fixtures.py` 从 `fixtures/sample-chart.json` 深拷贝改四化/空夫妻派生，
+只用于 `scripts/test-f1-regression.py` 的高 > 样本 > 低分档回归）。
+
+### 准入判据（四条全中才入 `CHARTS`）
+
+| # | 判据 | 为什么是硬条件 |
+|---|---|---|
+| C1 | 生盘独立：`birthInfo` 与既有盘不重复，能被单独称呼为「一张盘」 | 站点按盘列表展开展示；同生辰出现多盘会让读者以为「同一张盘算出不同结论」 |
+| C2 | 站点叙事需要它：它是给外人看的示例，而不是内部回归器材 | `CHARTS` = 对外演示集合，混进器材等于把量具当展品 |
+| C3 | 公开可暴露：盘上不带内部标记（`note: calibration:*` 之类），也不含真实生辰 | `charts.js` 进公开仓与 Pages，写进去就是永久公开 |
+| C4 | 进集合后判据仍在喊真话：不与其他自测的负例冲突，或愿意同步改负例 | `web/server.py --selftest` 现在拿「calibration 盘在盘上存在但不在 CHARTS」当负例，硬塞进去会先红 |
+
+### 逐条裁定（本轮结论：两盘都不入 `CHARTS`）
+
+- **C1 不满足**：两盘 `birthInfo` 与 `sample-chart.json` 完全相同（1990-05-15 辰时），只是四化与夫妻宫被人为改动。
+  同生辰三盘同屏，读者无法区分「这是改造过的对照样本」还是「引擎前后不一致」。
+- **C2 不满足**：两盘的存在理由是给 F1 分档（`>=0.55` 协作 / `[0.35,0.55)` 拉锯 / `<0.35` 割裂）提供一个稳定锚点，
+  属于回归器材；公开站需要的是能自洽解释的真实盘（`sample`）与真实生盘（`real-a`/`real-b`，本地私有）。
+- **C3 不满足**：两盘 `birthInfo.note` 写着 `calibration:high-community` / `calibration:low-community`，是内部标记，不该出现在产物里。
+- **C4 不满足**：`web/server.py --selftest` 已把「calibration 盘存在于盘上、但不出现在演示列表」写成负例；
+  入 `CHARTS` 必须先改这条负例，否则 CI 打红——也就是说这不是「加两行」的改动，而是要先推翻一条既有约束。
+
+结论：**维持现状，calibration 两盘留在 `fixtures/calibration/`、不进 `CHARTS`、不重生 `charts.js`**。
+`charts.js` 的盘集合不变（CI 上只有 `sample`，本地另有 `real-a`/`real-b`），因此本轮无需重生成。
+
+### 结论落到可执行约束
+
+- `scripts/build_site.py --selftest` 增两条断言：`CHARTS` 内 id/path 不重复；`fixtures/calibration/` 下存在的盘不在 `CHARTS` 里。
+  谁把校准盘塞进 `CHARTS`，自测先红，并提示先改本节判据。
+- 已存在的 `web/server.py --selftest` 负例保持不动，两处口径一致。
+
+### 何时重议（满足任一才翻案）
+
+1. 真要做公开的「高/低共同体感 A/B 对照」：另建独立 `birthInfo` 的对照盘（或做成一页对照视图而非两张独立盘），并同步改本判据、
+   `build_site` 自测与 `web/server.py` 负例；
+2. `test-f1-regression.py` 不再依赖这两盘（例如改用真实盘锚点），器材退役；
+3. 站点叙事从「逐盘展示」变成「指标对照」，`CHARTS` 语义本身改变。
+
+三条都未发生前，不要「顺手加进 CHARTS 让它可演示」。
 
 ```powershell
 python web/server.py --list-fixtures        # 不起服务，直接看可选盘 + 缺盘
