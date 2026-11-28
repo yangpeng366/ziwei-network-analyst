@@ -326,8 +326,8 @@ def _selftest() -> int:
     expect("missing 用仓内相对路径（无盘符）",
            all(not m["path"].startswith(("/", "\\")) and ":" not in m["path"]
                for m in missing_fixtures(specs)), True)
-    # 负例：calibration 盘在盘上真实存在，但没进 CHARTS，就不得出现在演示列表
-    # （证明已不再按目录 glob 发现）
+    # [C4] 进集合后判据仍在喊真话：calibration 盘在盘上真实存在，但没进 CHARTS，就不得出现在演示列表
+    # （证明已不再按目录 glob 发现，也证明 C1/C3 的负例没有被这条默认配置推翻）
     calibration = sorted((ROOT / "fixtures" / "calibration").glob("community-*.json"))
     expect("calibration 盘存在但不在 CHARTS 时不上演示页",
            bool(calibration) and any(x["id"].startswith("community-") for x in list_fixtures()), False)

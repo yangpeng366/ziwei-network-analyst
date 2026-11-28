@@ -81,6 +81,15 @@ INTERNAL_MARK_HINT = (
 # 真实生辰只准待在 gitignore 的本地私有盘里（required=False）：改成 required=True 就等于要求公开仓带上真生辰。
 PRIVATE_FIXTURE_DIRS = ("fixtures/real-1990/",)
 
+# C2 站点叙事需要它（docs/site-data.md「准入判据」）：CHARTS 是给外人看的展品集合，不是回归器材柜。
+# 展品必须有一句外人看得懂的称呼，且不能从器材目录里搬来充数。
+EQUIPMENT_DIRS = ("fixtures/calibration/",)
+INTERNAL_LABEL_WORDS = ("校准", "calibration", "回归", "器材", "内部", "selftest", "__")
+CHART_NARRATIVE_HINT = (
+    "修法：给这张盘换一句给外人看的 label，或把它放回 fixtures/calibration/ 当回归器材；"
+    "确要生成请显式加 --allow-unnarrated（会 WARN）"
+)
+
 
 class MissingFixtureError(RuntimeError):
     """必需 fixture 缺失：拒绝生成，避免站点静默少盘。"""
@@ -132,6 +141,18 @@ def find_duplicate_births(charts: Sequence[dict]) -> list[tuple[tuple, list[str]
     for chart in charts:
         seen.setdefault(birth_key(chart.get("birth")), []).append(str(chart.get("id") or "?"))
     return [(key, ids) for key, ids in seen.items() if len(ids) > 1]
+
+
+class ChartNarrativeError(RuntimeError):
+    """CHARTS 里的盘没有对外叙事（C2 站点叙事需要它被破坏）：拒绝生成。
+
+    展品得有外人看得懂的称呼；从器材目录搬来的盘只是量具，不该占一个展位。
+    """
+
+    def __init__(self, gaps: Sequence[tuple[str, str]]) -> None:
+        self.gaps = [(str(cid), str(detail)) for cid, detail in gaps]
+        detail = "；".join("{}（{}）".format(cid, d) for cid, d in self.gaps)
+        super().__init__("盘缺对外叙事：" + detail)
 
 
 def find_internal_marks(charts: Sequence[dict]) -> list[tuple[str, str]]:
@@ -211,6 +232,41 @@ def find_private_but_required(charts: Sequence[ChartSpec] | None = None) -> list
     ]
 
 
+def find_narrative_gaps(specs: Sequence[ChartSpec] | None = None) -> list[tuple[str, str]]:
+    """CHARTS 里每张盘的对外叙事缺口（C2）：label 空/含内部词，或 fixture 来自器材目录。"""
+    gaps: list[tuple[str, str]] = []
+    for spec in (CHARTS if specs is None else specs):
+        label = (spec.label or "").strip()
+        if not label:
+            gaps.append((spec.id, "label 为空，读者不知道这张盘是什么"))
+            continue
+        low = label.lower()
+        for word in INTERNAL_LABEL_WORDS:
+            if word.lower() in low:
+                gaps.append((spec.id, "label 含内部词 {!r}：{!r}".format(word, spec.label)))
+                break
+        rel = rel_path(spec.path)
+        for equipment in EQUIPMENT_DIRS:
+            if rel.startswith(equipment):
+                gaps.append((spec.id, "fixture 来自回归器材目录 {}（量具不当展品）".format(equipment)))
+                break
+    return gaps
+
+
+def check_narrative(specs: Sequence[ChartSpec] | None = None,
+                    allow_unnarrated: bool = False, log: bool = True) -> None:
+    """C2 断言：CHARTS 缺对外叙事 -> 抛 ChartNarrativeError；显式放行才 WARN。"""
+    gaps = find_narrative_gaps(specs)
+    if not gaps:
+        return
+    if not allow_unnarrated:
+        raise ChartNarrativeError(gaps)
+    if log:
+        print("WARN 盘缺对外叙事（--allow-unnarrated 放行）：", file=sys.stderr)
+        for cid, detail in gaps:
+            print("  - {}（{}）".format(cid, detail), file=sys.stderr)
+
+
 def _force_utf8_stdout() -> None:
     for stream in (sys.stdout, sys.stderr):
         try:
@@ -263,12 +319,14 @@ def build_payload(
     log: bool = True,
     allow_duplicates: bool = False,
     allow_internal: bool = False,
+    allow_unnarrated: bool = False,
 ) -> dict:
     """生成站点数据。
 
     strict=True：必需 fixture 缺失直接抛 MissingFixtureError（默认，不写盘）。
     allow_duplicates=False：产物内 birthInfo 重复直接抛 DuplicateBirthError（C1 生盘独立）。
     allow_internal=False：产物 birth 带内部标记直接抛 InternalMarkError（C3 公开可暴露）。
+    allow_unnarrated=False：CHARTS 缺对外叙事直接抛 ChartNarrativeError（C2 站点叙事需要它）。
     """
     specs = tuple(CHARTS if charts is None else charts)
     missing_required, missing_local = collect_missing(specs)
@@ -350,7 +408,7 @@ def build_payload(
         out_charts.append(base)
         added.append((cid, label))
 
-    # C1 生盘独立：产物里同生辰两张盘 = 站点自相矛盾。默认打红，显式放行才 WARN。
+    # [C1] 生盘独立：产物里同生辰两张盘 = 站点自相矛盾。默认打红，显式放行才 WARN。
     duplicates = find_duplicate_births(out_charts)
     if duplicates:
         if not allow_duplicates:
@@ -359,8 +417,10 @@ def build_payload(
         for key, ids in duplicates:
             print("  - {}（{}）".format("=".join(ids), format_birth_key(key)), file=sys.stderr)
 
-    # C3 公开可暴露：charts.js 进公开仓，birth 上的 note/calibration/name 一律不准漏出去。
-    # C3 公开可暴露：charts.js 进公开仓。两道口子：公开盘 fixture 自带 note/calibration:* -> 源头拦；
+    # [C2] 站点叙事需要它：CHARTS 是展品集合，展品必须有对外称呼、不能从器材目录搬来充数。
+    check_narrative(specs, allow_unnarrated=allow_unnarrated, log=log)
+
+    # [C3] 公开可暴露：charts.js 进公开仓。两道口子：公开盘 fixture 自带 note/calibration:* -> 源头拦；
     # 产物 birth 越界字段/内部标记值 -> 出口拦。
     _emit_or_raise(
         [*find_fixture_marks(specs), *find_internal_marks(out_charts)],
@@ -417,6 +477,7 @@ USAGE = """用法：
   python scripts/build_site.py --allow-missing  # 显式放行缺盘（产物不完整，仅应急；会打印 WARN）
   python scripts/build_site.py --allow-duplicate-birth  # 显式放行「同生辰多盘」（C1 默认打红；会打印 WARN）
   python scripts/build_site.py --allow-internal-marks   # 显式放行「birth 带内部标记」（C3 默认打红；会打印 WARN）
+  python scripts/build_site.py --allow-unnarrated       # 显式放行「盘缺对外叙事」（C2 默认打红；会打印 WARN）
   python scripts/build_site.py --selftest       # 规则自测：缺必需盘必打红、缺本地盘必入 missing_charts、同生辰两盘必打红、birth 带内部标记必打红
 """
 
@@ -424,7 +485,7 @@ USAGE = """用法：
 def main(argv: list[str] | None = None) -> int:
     _force_utf8_stdout()
     args = list(sys.argv[1:] if argv is None else argv)
-    strict_local = allow_missing = allow_duplicates = allow_internal = False
+    strict_local = allow_missing = allow_duplicates = allow_internal = allow_unnarrated = False
     for arg in args:
         if arg in ("--selftest", "selftest"):
             return _selftest()
@@ -439,6 +500,8 @@ def main(argv: list[str] | None = None) -> int:
             allow_duplicates = True
         elif arg == "--allow-internal-marks":
             allow_internal = True
+        elif arg == "--allow-unnarrated":
+            allow_unnarrated = True
         else:
             print("未知参数：{}".format(arg))
             print(USAGE)
@@ -461,6 +524,7 @@ def main(argv: list[str] | None = None) -> int:
             strict=not allow_missing,
             allow_duplicates=allow_duplicates,
             allow_internal=allow_internal,
+            allow_unnarrated=allow_unnarrated,
         )
     except DuplicateBirthError as exc:
         print("BUILD FAIL：{}，拒绝写 {}".format(exc, rel_path(OUT)))
@@ -469,6 +533,10 @@ def main(argv: list[str] | None = None) -> int:
     except InternalMarkError as exc:
         print("BUILD FAIL：{}，拒绝写 {}".format(exc, rel_path(OUT)))
         print("  " + INTERNAL_MARK_HINT)
+        return 1
+    except ChartNarrativeError as exc:
+        print("BUILD FAIL：{}，拒绝写 {}".format(exc, rel_path(OUT)))
+        print("  " + CHART_NARRATIVE_HINT)
         return 1
     path = write_payload(data)
     print("wrote:", rel_path(path), path.stat().st_size, "bytes")
@@ -586,7 +654,7 @@ def _selftest() -> int:
                [c["id"] for c in build_payload(distinct, log=False)["charts"]], ["dist-1", "dist-2"])
 
         # C3 端到端（出口）：fixture 里带 note/name/longitude，产物 birth 必须只剩公开生辰字段
-        marked = [ChartSpec("marked", "带内部标记的私有 fixture", dump("marked.json", {
+        marked = [ChartSpec("marked", "带注释的私有盘", dump("marked.json", {
             "note": "calibration:high-community", "name": "张三", "longitude": 104.06}), required=False)]
         marked_chart = build_payload(marked, log=False)["charts"][0]
         expect("fixture 的 note/name/longitude 不进产物 birth",
@@ -594,7 +662,7 @@ def _selftest() -> int:
         expect("产物 birth 过 C3 断言（无内部标记）", find_internal_marks([marked_chart]), [])
 
         # C3 端到端（源头）：公开盘（required=True）fixture 自带 note -> 先红，不写产物
-        leaky = [ChartSpec("leaky", "公开盘带 note", dump("leaky.json", {"note": "calibration:low"}))]
+        leaky = [ChartSpec("leaky", "公开盘带注释", dump("leaky.json", {"note": "calibration:low"}))]
         expect("公开盘 fixture 带 note -> find_fixture_marks 点名",
                [cid for cid, _ in find_fixture_marks(leaky)], ["leaky"])
         try:
@@ -636,6 +704,36 @@ def _selftest() -> int:
     expect("CHARTS 里的私有盘仍是 required=False",
            [s.required for s in CHARTS if rel_path(s.path).startswith(PRIVATE_FIXTURE_DIRS)],
            [False] * len([s for s in CHARTS if rel_path(s.path).startswith(PRIVATE_FIXTURE_DIRS)]))
+
+    # C2 站点叙事需要它：CHARTS 是展品集合，展品必须有对外称呼、不能从器材目录搬来
+    expect("现有 CHARTS 都有对外叙事（label 非空且不带内部词）", find_narrative_gaps(), [])
+    expect("label 为空 -> 点名该盘",
+           [cid for cid, _ in find_narrative_gaps([
+               ChartSpec("blank", "  ", ok_path)])], ["blank"])
+    expect("label 含内部词（校准/calibration/回归/器材）-> 点名该盘",
+           [cid for cid, _ in find_narrative_gaps([
+               ChartSpec("cal", "校准对照盘", ok_path),
+               ChartSpec("en", "calibration sample", ok_path)])], ["cal", "en"])
+    expect("fixture 来自器材目录（fixtures/calibration/）-> 点名该盘",
+           [cid for cid, _ in find_narrative_gaps([
+               ChartSpec("moved", "对照盘", ROOT / "fixtures" / "calibration" / "community-high.json")])],
+           ["moved"])
+    expect("正常 label + 正常目录不误报",
+           find_narrative_gaps([ChartSpec("ok", "演示盘（1990-05-15 辰时）", ok_path)]), [])
+    try:
+        check_narrative([ChartSpec("blank", "", ok_path)], log=False)
+        got_gap: object = "未抛错"
+    except ChartNarrativeError as exc:
+        got_gap = [cid for cid, _ in exc.gaps]
+    expect("CHARTS 缺对外叙事 -> 抛 ChartNarrativeError 且点名", got_gap, ["blank"])
+    expect("显式放行（allow_unnarrated）才放行缺叙事盘",
+           check_narrative([ChartSpec("blank", "", ok_path)], allow_unnarrated=True, log=False), None)
+    try:
+        build_payload([ChartSpec("blank", "", ok_path)], log=False)
+        got_build_gap: object = "未抛错"
+    except ChartNarrativeError as exc:
+        got_build_gap = [cid for cid, _ in exc.gaps]
+    expect("build_payload 里的 C2 真会拦（不只是函数层）", got_build_gap, ["blank"])
 
     if failures:
         print("SITE BUILD SELFTEST FAIL：{}/{} 条不符".format(len(failures), total))

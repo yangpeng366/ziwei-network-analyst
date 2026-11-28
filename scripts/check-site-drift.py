@@ -19,8 +19,10 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "scripts"))
 from build_site import (  # noqa: E402
     OUT,
+    CHART_NARRATIVE_HINT,
     DUPLICATE_BIRTH_HINT,
     INTERNAL_MARK_HINT,
+    ChartNarrativeError,
     DuplicateBirthError,
     InternalMarkError,
     MissingFixtureError,
@@ -244,6 +246,10 @@ def main(argv: list[str] | None = None) -> int:
     except InternalMarkError as exc:
         print("SITE DATA FAIL：{}".format(exc))
         print("  " + INTERNAL_MARK_HINT)
+        return 1
+    except ChartNarrativeError as exc:
+        print("SITE DATA FAIL：{}".format(exc))
+        print("  " + CHART_NARRATIVE_HINT)
         return 1
     diff = describe_diff(committed, fresh)
     if diff is None:
