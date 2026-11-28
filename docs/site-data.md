@@ -102,19 +102,23 @@ C1 以前只是本节的文字判据，靠人读；现在由构建强制：
 
 ### C3 已落成断言（2026-11-28）
 
-C3（公开可暴露）以前也只是文字判据，靠人读；现在由构建强制，两道口子：
+C3（公开可暴露）以前也只是文字判据，靠人读；现在由构建强制，三道口子：
 
+- **源头口径**：`build_site.find_fixture_marks()` 查公开盘（`required=True`）的 `birthInfo`：带 `note` 字段、
+  或任何字段值以 `calibration:`/`note:`/`internal:`/`private:` 开头即报。私有盘（`fixtures/real-1990/`、
+  `fixtures/calibration/`）不在此列——那本来就是回归器材目录。
 - **产物口径**：`build_site.find_internal_marks()` 扫产物 `charts[].birth`。字段必须在白名单
   `PUBLIC_BIRTH_FIELDS`（`year/month/day/hour/gender/city`）内——多出 `note`/`name`/`longitude` 即报；
-  字符串值以 `calibration:`/`note:`/`internal:`/`private:` 开头也报。`build_payload` 里由
-  `check_public_births()` 执行：命中 → 抛 `InternalMarkError`，CLI 打印
+  字符串值以 `calibration:`/`note:`/`internal:`/`private:` 开头也报。`build_payload` 把源头与产物两组命中合并后
+  交 `_emit_or_raise()`：命中 → 抛 `InternalMarkError`，CLI 打印
   `BUILD FAIL：birth 含内部标记：<盘>（<字段>）` 并退出 1，**不写** `charts.js`。
 - **真实生辰口径**：`find_private_but_required()` 抓「`fixtures/real-1990/` 下的盘被写成 `required=True`」——
   那等于要求公开仓带上真生辰。`--selftest` 断言该列表为空、且 CHARTS 里的私有盘 `required` 全为 `False`。
-- **负例自测**：`build_site.py --selftest` 覆盖：干净 `birth` 不误报；多出 `note`（字段越界 + 值带前缀两条都报）；
+- **负例自测**：`build_site.py --selftest`（33 项）覆盖：干净 `birth` 不误报；多出 `note`（字段越界 + 值带前缀两条都报）；
   多出 `name`/`longitude`；字段值带 `calibration:` 前缀；普通地名（成都）不误报；`InternalMarkError` 点名；
-  `allow_internal=True` 才放行；端到端把带 `note`/`name`/`longitude` 的 fixture 喂进 `build_payload`，
-  断言产物 `birth` 的键正好是白名单六个。
+  `allow_internal=True` 才放行；端到端（出口）把带 `note`/`name`/`longitude` 的 fixture 喂进 `build_payload`，
+  断言产物 `birth` 的键正好是白名单六个；端到端（源头）公开盘 fixture 带 `note` 必红、私有盘同样内容不报；
+  且断言现有 `CHARTS` 的公开盘 fixture 一个内部标记都没有。
 - **放行口**：`--allow-internal-marks` 显式降级为 stderr `WARN`（提示「勿提交此产物」），不加即红。
 - **漂移校验同口径**：`check-site-drift.py` 捕获同一异常，输出 `SITE DATA FAIL`，不再抛 traceback。
 - 现有 fixture 的 `birthInfo.note`（calibration 两盘）与 `name`/`longitude`（`sample-chart.json`）本来就**不**进产物，

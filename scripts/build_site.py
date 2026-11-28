@@ -161,9 +161,7 @@ def find_internal_marks(charts: Sequence[dict]) -> list[tuple[str, str]]:
     return marks
 
 
-def check_public_births(charts: Sequence[dict], allow_internal: bool = False, log: bool = True) -> None:
-    """C3 断言：产物 birth 带内部标记 -> 抛 InternalMarkError；显式放行才 WARN。"""
-    marks = find_internal_marks(charts)
+def _emit_or_raise(marks: Sequence[tuple[str, str]], allow_internal: bool = False, log: bool = True) -> None:
     if not marks:
         return
     if not allow_internal:
@@ -172,6 +170,35 @@ def check_public_births(charts: Sequence[dict], allow_internal: bool = False, lo
         print("WARN 产物 birth 含内部标记（--allow-internal-marks 放行，勿提交此产物）：", file=sys.stderr)
         for cid, detail in marks:
             print("  - {}（{}）".format(cid, detail), file=sys.stderr)
+
+
+def check_public_births(charts: Sequence[dict], allow_internal: bool = False, log: bool = True) -> None:
+    """C3 断言：产物 birth 带内部标记 -> 抛 InternalMarkError；显式放行才 WARN。"""
+    _emit_or_raise(find_internal_marks(charts), allow_internal=allow_internal, log=log)
+
+
+def find_fixture_marks(specs: Sequence[ChartSpec] | None = None) -> list[tuple[str, str]]:
+    """公开盘（required=True）fixture 自带的内部标记：note 字段 / calibration: 前缀值（C3 源侧）。
+
+    产物侧白名单只能拦住已漏出的字段；这里拦的是一开始就不该喂给公开盘的 fixture。
+    私有盘（required=False，gitignore）不在此列：那个目录本来就是回归器材。
+    """
+    marks: list[tuple[str, str]] = []
+    for spec in (CHARTS if specs is None else specs):
+        if not spec.required or not spec.path.exists():
+            continue
+        try:
+            birth = json.loads(spec.path.read_text(encoding="utf-8")).get("birthInfo") or {}
+        except (OSError, ValueError):
+            continue
+        if not isinstance(birth, dict):
+            continue
+        for field, value in birth.items():
+            if field == "note":
+                marks.append((spec.id, "fixture birthInfo 带 note={!r}".format(value)))
+            elif isinstance(value, str) and value.strip().lower().startswith(INTERNAL_MARK_PREFIXES):
+                marks.append((spec.id, "fixture birthInfo.{} 带内部标记 {!r}".format(field, value)))
+    return marks
 
 
 def find_private_but_required(charts: Sequence[ChartSpec] | None = None) -> list[str]:
@@ -258,6 +285,7 @@ def build_payload(
 
     out_charts = []
     added: list[tuple[str, str]] = []
+    fixture_marks: list[tuple[str, str]] = []
     for spec in specs:
         if spec.id in missing_ids:
             continue
@@ -332,7 +360,13 @@ def build_payload(
             print("  - {}（{}）".format("=".join(ids), format_birth_key(key)), file=sys.stderr)
 
     # C3 公开可暴露：charts.js 进公开仓，birth 上的 note/calibration/name 一律不准漏出去。
-    check_public_births(out_charts, allow_internal=allow_internal, log=log)
+    # C3 公开可暴露：charts.js 进公开仓。两道口子：公开盘 fixture 自带 note/calibration:* -> 源头拦；
+    # 产物 birth 越界字段/内部标记值 -> 出口拦。
+    _emit_or_raise(
+        [*find_fixture_marks(specs), *find_internal_marks(out_charts)],
+        allow_internal=allow_internal,
+        log=log,
+    )
 
     if log:
         for cid, label in added:
@@ -551,13 +585,26 @@ def _selftest() -> int:
         expect("不同生辰两盘不误报",
                [c["id"] for c in build_payload(distinct, log=False)["charts"]], ["dist-1", "dist-2"])
 
-        # C3 端到端：fixture 里带 note/name/longitude，产物 birth 必须只剩公开生辰字段且不抛错
-        marked = [ChartSpec("marked", "带内部标记的 fixture", dump("marked.json", {
-            "note": "calibration:high-community", "name": "张三", "longitude": 104.06}))]
+        # C3 端到端（出口）：fixture 里带 note/name/longitude，产物 birth 必须只剩公开生辰字段
+        marked = [ChartSpec("marked", "带内部标记的私有 fixture", dump("marked.json", {
+            "note": "calibration:high-community", "name": "张三", "longitude": 104.06}), required=False)]
         marked_chart = build_payload(marked, log=False)["charts"][0]
         expect("fixture 的 note/name/longitude 不进产物 birth",
                sorted(marked_chart["birth"]), sorted(PUBLIC_BIRTH_FIELDS))
         expect("产物 birth 过 C3 断言（无内部标记）", find_internal_marks([marked_chart]), [])
+
+        # C3 端到端（源头）：公开盘（required=True）fixture 自带 note -> 先红，不写产物
+        leaky = [ChartSpec("leaky", "公开盘带 note", dump("leaky.json", {"note": "calibration:low"}))]
+        expect("公开盘 fixture 带 note -> find_fixture_marks 点名",
+               [cid for cid, _ in find_fixture_marks(leaky)], ["leaky"])
+        try:
+            build_payload(leaky, log=False)
+            got_leak: object = "未抛错"
+        except InternalMarkError as exc:
+            got_leak = [cid for cid, _ in exc.marks]
+        expect("公开盘 fixture 带 note -> 抛 InternalMarkError", got_leak, ["leaky"])
+        expect("私有盘 fixture 带 note 不算（器材目录本就不是公开盘）",
+               find_fixture_marks(marked), [])
 
     # C3 公开可暴露：birth 越界字段 / calibration 前缀值必须打红（docs/site-data.md「C3」）
     clean_birth = {field: same[field] for field in PUBLIC_BIRTH_FIELDS}
@@ -585,6 +632,7 @@ def _selftest() -> int:
                                allow_internal=True, log=False), None)
     # C3 另一半：真实生辰只能在 gitignore 的本地私有盘（required=False），不得被改成必需公开盘
     expect("私有目录 fixture 不得 required=True（否则公开仓带真生辰）", find_private_but_required(), [])
+    expect("CHARTS 里的公开盘 fixture 不带 note/calibration 标记", find_fixture_marks(), [])
     expect("CHARTS 里的私有盘仍是 required=False",
            [s.required for s in CHARTS if rel_path(s.path).startswith(PRIVATE_FIXTURE_DIRS)],
            [False] * len([s for s in CHARTS if rel_path(s.path).startswith(PRIVATE_FIXTURE_DIRS)]))
@@ -594,7 +642,7 @@ def _selftest() -> int:
         for item in failures:
             print("  - " + item)
         return 1
-    print("SITE BUILD SELFTEST OK：{} 项（缺必需盘打红、缺本地盘入 missing_charts、齐备不误报、CHARTS 不含校准盘、同生辰两盘打红、birth 带内部标记打红、私有盘不得 required=True）".format(total))
+    print("SITE BUILD SELFTEST OK：{} 项（缺必需盘打红、缺本地盘入 missing_charts、齐备不误报、CHARTS 不含校准盘、同生辰两盘打红、birth 带内部标记打红（源头 fixture + 出口产物）、私有盘不得 required=True）".format(total))
     return 0
 
 
