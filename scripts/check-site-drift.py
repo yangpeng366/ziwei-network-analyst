@@ -20,7 +20,9 @@ sys.path.insert(0, str(ROOT / "scripts"))
 from build_site import (  # noqa: E402
     OUT,
     DUPLICATE_BIRTH_HINT,
+    INTERNAL_MARK_HINT,
     DuplicateBirthError,
+    InternalMarkError,
     MissingFixtureError,
     build_payload,
     collect_missing,
@@ -238,6 +240,10 @@ def main(argv: list[str] | None = None) -> int:
     except DuplicateBirthError as exc:
         print("SITE DATA FAIL：{}".format(exc))
         print("  " + DUPLICATE_BIRTH_HINT)
+        return 1
+    except InternalMarkError as exc:
+        print("SITE DATA FAIL：{}".format(exc))
+        print("  " + INTERNAL_MARK_HINT)
         return 1
     diff = describe_diff(committed, fresh)
     if diff is None:

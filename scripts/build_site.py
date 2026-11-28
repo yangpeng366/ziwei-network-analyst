@@ -69,6 +69,18 @@ DUPLICATE_BIRTH_HINT = (
     "确要生成「同生辰多盘」请显式加 --allow-duplicate-birth（会 WARN）"
 )
 
+# C3 公开可暴露（docs/site-data.md「准入判据」）：charts.js 进公开仓与 GitHub Pages，写进去即永久公开。
+# 公开产物里的 birth 只准有这几个生辰字段；note / name / longitude / calibration:* 这类内部标签
+# 一旦漏进产物，就等于把量具当展品、把别人的真实姓名带上公开页。
+PUBLIC_BIRTH_FIELDS = BIRTH_KEY_FIELDS
+INTERNAL_MARK_PREFIXES = ("calibration:", "note:", "internal:", "private:")
+INTERNAL_MARK_HINT = (
+    "修法：产物 birth 只保留生辰字段（year/month/day/hour/gender/city），把 note/name/longitude 去掉；"
+    "确要生成带内部标记的产物请显式加 --allow-internal-marks（会 WARN）"
+)
+# 真实生辰只准待在 gitignore 的本地私有盘里（required=False）：改成 required=True 就等于要求公开仓带上真生辰。
+PRIVATE_FIXTURE_DIRS = ("fixtures/real-1990/",)
+
 
 class MissingFixtureError(RuntimeError):
     """必需 fixture 缺失：拒绝生成，避免站点静默少盘。"""
@@ -92,6 +104,18 @@ class DuplicateBirthError(RuntimeError):
         super().__init__("birthInfo 重复：" + detail)
 
 
+class InternalMarkError(RuntimeError):
+    """产物 birth 带内部标记或非公开字段（C3 公开可暴露被破坏）：拒绝生成。
+
+    charts.js 是要进公开仓与 Pages 的生成物，内部标记写进去就收不回来了。
+    """
+
+    def __init__(self, marks: Sequence[tuple[str, str]]) -> None:
+        self.marks = [(str(cid), str(detail)) for cid, detail in marks]
+        detail = "；".join("{}（{}）".format(cid, d) for cid, d in self.marks)
+        super().__init__("birth 含内部标记：" + detail)
+
+
 def birth_key(birth: dict | None) -> tuple:
     """生盘身份键：只取 BIRTH_KEY_FIELDS，缺字段按 None 处理（不算「不同」）。"""
     b = birth or {}
@@ -108,6 +132,56 @@ def find_duplicate_births(charts: Sequence[dict]) -> list[tuple[tuple, list[str]
     for chart in charts:
         seen.setdefault(birth_key(chart.get("birth")), []).append(str(chart.get("id") or "?"))
     return [(key, ids) for key, ids in seen.items() if len(ids) > 1]
+
+
+def find_internal_marks(charts: Sequence[dict]) -> list[tuple[str, str]]:
+    """产物 charts 里 birth 越界的字段与内部标记值（C3）。返回 [(chart_id, 说明)]。
+
+    判据：字段必须在 PUBLIC_BIRTH_FIELDS 白名单内；字符串值不得以 calibration:/note: 之类前缀开头。
+    """
+    marks: list[tuple[str, str]] = []
+    for chart in charts:
+        if not isinstance(chart, dict):
+            continue
+        cid = str(chart.get("id") or "?")
+        if "birth" not in chart:
+            continue
+        birth = chart.get("birth")
+        if not isinstance(birth, dict):
+            marks.append((cid, "birth 不是对象"))
+            continue
+        for field in birth:
+            if field not in PUBLIC_BIRTH_FIELDS:
+                marks.append((cid, "多出非公开字段 {}".format(field)))
+        for field, value in birth.items():
+            if isinstance(value, str):
+                low = value.strip().lower()
+                if any(low.startswith(prefix) for prefix in INTERNAL_MARK_PREFIXES):
+                    marks.append((cid, "{} 含内部标记 {!r}".format(field, value)))
+    return marks
+
+
+def check_public_births(charts: Sequence[dict], allow_internal: bool = False, log: bool = True) -> None:
+    """C3 断言：产物 birth 带内部标记 -> 抛 InternalMarkError；显式放行才 WARN。"""
+    marks = find_internal_marks(charts)
+    if not marks:
+        return
+    if not allow_internal:
+        raise InternalMarkError(marks)
+    if log:
+        print("WARN 产物 birth 含内部标记（--allow-internal-marks 放行，勿提交此产物）：", file=sys.stderr)
+        for cid, detail in marks:
+            print("  - {}（{}）".format(cid, detail), file=sys.stderr)
+
+
+def find_private_but_required(charts: Sequence[ChartSpec] | None = None) -> list[str]:
+    """C3 另一半（真实生辰）：本地私有 fixture 被改成 required=True 的盘 id 列表。"""
+    specs = tuple(CHARTS if charts is None else charts)
+    return [
+        spec.id
+        for spec in specs
+        if spec.required and any(rel_path(spec.path).startswith(d) for d in PRIVATE_FIXTURE_DIRS)
+    ]
 
 
 def _force_utf8_stdout() -> None:
@@ -161,11 +235,13 @@ def build_payload(
     strict: bool = True,
     log: bool = True,
     allow_duplicates: bool = False,
+    allow_internal: bool = False,
 ) -> dict:
     """生成站点数据。
 
     strict=True：必需 fixture 缺失直接抛 MissingFixtureError（默认，不写盘）。
     allow_duplicates=False：产物内 birthInfo 重复直接抛 DuplicateBirthError（C1 生盘独立）。
+    allow_internal=False：产物 birth 带内部标记直接抛 InternalMarkError（C3 公开可暴露）。
     """
     specs = tuple(CHARTS if charts is None else charts)
     missing_required, missing_local = collect_missing(specs)
@@ -255,6 +331,9 @@ def build_payload(
         for key, ids in duplicates:
             print("  - {}（{}）".format("=".join(ids), format_birth_key(key)), file=sys.stderr)
 
+    # C3 公开可暴露：charts.js 进公开仓，birth 上的 note/calibration/name 一律不准漏出去。
+    check_public_births(out_charts, allow_internal=allow_internal, log=log)
+
     if log:
         for cid, label in added:
             print("added:", cid, label)
@@ -303,14 +382,15 @@ USAGE = """用法：
   python scripts/build_site.py --strict         # 本地私有盘（real-1990）也缺 -> 打红（全量站构建用）
   python scripts/build_site.py --allow-missing  # 显式放行缺盘（产物不完整，仅应急；会打印 WARN）
   python scripts/build_site.py --allow-duplicate-birth  # 显式放行「同生辰多盘」（C1 默认打红；会打印 WARN）
-  python scripts/build_site.py --selftest       # 规则自测：缺必需盘必打红、缺本地盘必入 missing_charts、同生辰两盘必打红
+  python scripts/build_site.py --allow-internal-marks   # 显式放行「birth 带内部标记」（C3 默认打红；会打印 WARN）
+  python scripts/build_site.py --selftest       # 规则自测：缺必需盘必打红、缺本地盘必入 missing_charts、同生辰两盘必打红、birth 带内部标记必打红
 """
 
 
 def main(argv: list[str] | None = None) -> int:
     _force_utf8_stdout()
     args = list(sys.argv[1:] if argv is None else argv)
-    strict_local = allow_missing = allow_duplicates = False
+    strict_local = allow_missing = allow_duplicates = allow_internal = False
     for arg in args:
         if arg in ("--selftest", "selftest"):
             return _selftest()
@@ -323,6 +403,8 @@ def main(argv: list[str] | None = None) -> int:
             allow_missing = True
         elif arg == "--allow-duplicate-birth":
             allow_duplicates = True
+        elif arg == "--allow-internal-marks":
+            allow_internal = True
         else:
             print("未知参数：{}".format(arg))
             print(USAGE)
@@ -341,10 +423,18 @@ def main(argv: list[str] | None = None) -> int:
         return 1
 
     try:
-        data = build_payload(strict=not allow_missing, allow_duplicates=allow_duplicates)
+        data = build_payload(
+            strict=not allow_missing,
+            allow_duplicates=allow_duplicates,
+            allow_internal=allow_internal,
+        )
     except DuplicateBirthError as exc:
         print("BUILD FAIL：{}，拒绝写 {}".format(exc, rel_path(OUT)))
         print("  " + DUPLICATE_BIRTH_HINT)
+        return 1
+    except InternalMarkError as exc:
+        print("BUILD FAIL：{}，拒绝写 {}".format(exc, rel_path(OUT)))
+        print("  " + INTERNAL_MARK_HINT)
         return 1
     path = write_payload(data)
     print("wrote:", rel_path(path), path.stat().st_size, "bytes")
@@ -461,12 +551,50 @@ def _selftest() -> int:
         expect("不同生辰两盘不误报",
                [c["id"] for c in build_payload(distinct, log=False)["charts"]], ["dist-1", "dist-2"])
 
+        # C3 端到端：fixture 里带 note/name/longitude，产物 birth 必须只剩公开生辰字段且不抛错
+        marked = [ChartSpec("marked", "带内部标记的 fixture", dump("marked.json", {
+            "note": "calibration:high-community", "name": "张三", "longitude": 104.06}))]
+        marked_chart = build_payload(marked, log=False)["charts"][0]
+        expect("fixture 的 note/name/longitude 不进产物 birth",
+               sorted(marked_chart["birth"]), sorted(PUBLIC_BIRTH_FIELDS))
+        expect("产物 birth 过 C3 断言（无内部标记）", find_internal_marks([marked_chart]), [])
+
+    # C3 公开可暴露：birth 越界字段 / calibration 前缀值必须打红（docs/site-data.md「C3」）
+    clean_birth = {field: same[field] for field in PUBLIC_BIRTH_FIELDS}
+    expect("干净 birth 不误报", find_internal_marks([{"id": "ok", "birth": clean_birth}]), [])
+    expect("birth 多出 note 字段 -> 点名该盘（字段越界 + 值带 calibration: 前缀两条都得报）",
+           sorted({cid for cid, _ in find_internal_marks([{"id": "cal", "birth": {**clean_birth, "note": "calibration:low"}}])}),
+           ["cal"])
+    expect("birth 多出 name/longitude -> 点名该盘",
+           [cid for cid, _ in find_internal_marks([
+               {"id": "real", "birth": {**clean_birth, "name": "张三", "longitude": 104.06}}])],
+           ["real", "real"])
+    expect("birth 字段值带 calibration: 前缀 -> 点名该盘",
+           [cid for cid, _ in find_internal_marks([{"id": "tag", "birth": {**clean_birth, "city": "calibration:high"}}])],
+           ["tag"])
+    expect("birth 值只是普通地名不误报",
+           find_internal_marks([{"id": "ok", "birth": {**clean_birth, "city": "成都"}}]), [])
+    try:
+        check_public_births([{"id": "leak", "birth": {**clean_birth, "note": "x"}}], log=False)
+        got_mark: object = "未抛错"
+    except InternalMarkError as exc:
+        got_mark = [cid for cid, _ in exc.marks]
+    expect("产物 birth 带内部标记 -> 抛 InternalMarkError 且点名", got_mark, ["leak"])
+    expect("显式放行（allow_internal）才放行内部标记",
+           check_public_births([{"id": "leak", "birth": {**clean_birth, "note": "x"}}],
+                               allow_internal=True, log=False), None)
+    # C3 另一半：真实生辰只能在 gitignore 的本地私有盘（required=False），不得被改成必需公开盘
+    expect("私有目录 fixture 不得 required=True（否则公开仓带真生辰）", find_private_but_required(), [])
+    expect("CHARTS 里的私有盘仍是 required=False",
+           [s.required for s in CHARTS if rel_path(s.path).startswith(PRIVATE_FIXTURE_DIRS)],
+           [False] * len([s for s in CHARTS if rel_path(s.path).startswith(PRIVATE_FIXTURE_DIRS)]))
+
     if failures:
         print("SITE BUILD SELFTEST FAIL：{}/{} 条不符".format(len(failures), total))
         for item in failures:
             print("  - " + item)
         return 1
-    print("SITE BUILD SELFTEST OK：{} 项（缺必需盘打红、缺本地盘入 missing_charts、齐备不误报、CHARTS 不含校准盘、同生辰两盘打红）".format(total))
+    print("SITE BUILD SELFTEST OK：{} 项（缺必需盘打红、缺本地盘入 missing_charts、齐备不误报、CHARTS 不含校准盘、同生辰两盘打红、birth 带内部标记打红、私有盘不得 required=True）".format(total))
     return 0
 
 
