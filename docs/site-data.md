@@ -114,7 +114,7 @@ C3（公开可暴露）以前也只是文字判据，靠人读；现在由构建
   `BUILD FAIL：birth 含内部标记：<盘>（<字段>）` 并退出 1，**不写** `charts.js`。
 - **真实生辰口径**：`find_private_but_required()` 抓「`fixtures/real-1990/` 下的盘被写成 `required=True`」——
   那等于要求公开仓带上真生辰。`--selftest` 断言该列表为空、且 CHARTS 里的私有盘 `required` 全为 `False`。
-- **负例自测**：`build_site.py --selftest`（33 项）覆盖：干净 `birth` 不误报；多出 `note`（字段越界 + 值带前缀两条都报）；
+- **负例自测**：`build_site.py --selftest`（41 项）覆盖：干净 `birth` 不误报；多出 `note`（字段越界 + 值带前缀两条都报）；
   多出 `name`/`longitude`；字段值带 `calibration:` 前缀；普通地名（成都）不误报；`InternalMarkError` 点名；
   `allow_internal=True` 才放行；端到端（出口）把带 `note`/`name`/`longitude` 的 fixture 喂进 `build_payload`，
   断言产物 `birth` 的键正好是白名单六个；端到端（源头）公开盘 fixture 带 `note` 必红、私有盘同样内容不报；
@@ -128,6 +128,40 @@ C3（公开可暴露）以前也只是文字判据，靠人读；现在由构建
 python scripts/build_site.py --selftest      # 含 C3 负例（birth 带内部标记打红）
 python scripts/build_site.py --allow-internal-marks   # 应急放行；产物带内部标记，禁止提交
 ```
+
+### C2 已落成断言（2026-11-28）
+
+C2（站点叙事需要它）原来只是一句「给外人看的示例，不是内部回归器材」，无法判；现在落成两个可判的点：
+
+- **展品要有对外称呼**：`build_site.find_narrative_gaps()` 要求 `CHARTS` 每张盘的 `label` 非空，
+  且不含内部词（`校准`/`calibration`/`回归`/`器材`/`内部`/`selftest`/`__`）——
+  内部词意味着这个名字是写给维护者看的，不是写给读者看的。
+- **器材不当展品**：fixture 落在器材目录 `EQUIPMENT_DIRS`（`fixtures/calibration/`）就不准进 `CHARTS`。
+- **失败形态**：命中 → 抛 `ChartNarrativeError`，CLI 打印 `BUILD FAIL：盘缺对外叙事：<盘>（<原因>）` 并退出 1，不写 `charts.js`；
+  放行口 `--allow-unnarrated`（stderr `WARN`）；`check-site-drift.py` 同口径输出 `SITE DATA FAIL`。
+- `--selftest` 断言：现有 `CHARTS` 零缺口；空 label、含内部词的 label、器材目录 fixture 各自点名；
+  `allow_unnarrated` 才放行；并验证 `build_payload` 里真会拦（不只函数层）。
+
+### C4 已落成断言（2026-11-28）
+
+C4（进集合后判据仍在喊真话）不新增机制，而是把已有负例当成判据的守门：
+
+- `web/server.py --selftest` 里那条「calibration 盘在盘上真实存在、但不得出现在演示列表」，就是 C4 的断言——
+  它同时证明 C1（不按目录 glob 发现）与 C3（器材不进展位）的默认配置没被推翻。
+- `build_site.py --selftest` 另有同口径断言：「calibration 盘存在但不在 CHARTS」。
+
+### 判据 ↔ 断言一致性（2026-11-28）
+
+前面几节能一条条成立，靠的是人记得；现在靠 `scripts/check-criteria-parity.py` 强制：
+
+- 文档侧：本文件「准入判据」表里每个 `C编号`（`| C1 | ... |` 行）；
+- 代码侧：`scripts/*.py`、`web/*.py` 里的 `# [C1]` 标记，且标记必须贴在断言旁边（后 6 行内要有
+  `expect(...)`/`raise`/`assert`/`check_*()`）；
+- 四条规则任一不满足即红：判据表解析为空或编号重复、文档有而代码无标记（写了判据没人守）、
+  代码标记在文档里已经没有这条（死链）、标记后面没有断言（标签白挂）。
+- 自带负例自测（6 项）：`python scripts/check-criteria-parity.py --selftest`。
+
+新增判据时的手顺序：先在本文写上 C 编号 → 在代码里写出会打红的断言 → 把 `# [Cx]` 贴在断言上方 → 跑本检查。
 
 ### 何时重议（满足任一才翻案）
 

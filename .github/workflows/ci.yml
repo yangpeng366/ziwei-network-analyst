@@ -59,6 +59,12 @@ jobs:
       # 齐备时不得误报。规则被改回「静默 skip」时这里先红。
       - name: 静态站构建自测（缺必需盘打红 + 缺本地盘留痕）
         run: python scripts/build_site.py --selftest
+      # 判据↔断言一致性：docs/site-data.md 准入判据表的每条 C 编号，代码里必须有贴住断言的 # [Cx] 标记。
+      # 文档写了「已落成断言」而代码没断言（或标记成了死链/标签白挂）时，这一步先红。
+      - name: 判据↔断言一致性（文档 C 判据 ↔ 代码断言标记）
+        run: python scripts/check-criteria-parity.py
+      - name: 判据↔断言自测（缺断言/死链/标签白挂/编号重复/表解析为空必红）
+        run: python scripts/check-criteria-parity.py --selftest
       - name: 静态站数据未漂移
         run: python scripts/check-site-drift.py
       # 负例自测：图表集合 / 顺序 / 字段 / 顶层字段 / 缺盘留痕 / charts.js 格式异常都必须打红，
