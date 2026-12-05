@@ -641,6 +641,7 @@ def _selftest() -> int:
             got_dup: object = "未抛错"
         except DuplicateBirthError as exc:
             got_dup = [ids for _, ids in exc.groups]
+        # [C1-selftest] C1 生盘独立：同生辰两盘必须打红且点名两盘（负例落点：紧邻下面这行断言）
         expect("产物内 birthInfo 重复 -> 抛 DuplicateBirthError 且点名两盘", got_dup, [["twin-1", "twin-2"]])
         expect("显式放行重复（allow_duplicates）才产出两盘",
                [c["id"] for c in build_payload(twins, log=False, allow_duplicates=True)["charts"]],
@@ -670,6 +671,7 @@ def _selftest() -> int:
             got_leak: object = "未抛错"
         except InternalMarkError as exc:
             got_leak = [cid for cid, _ in exc.marks]
+        # [C3-selftest] C3 公开可暴露：公开盘 fixture 自带 note 必须打红（负例落点：紧邻下面这行断言）
         expect("公开盘 fixture 带 note -> 抛 InternalMarkError", got_leak, ["leaky"])
         expect("私有盘 fixture 带 note 不算（器材目录本就不是公开盘）",
                find_fixture_marks(marked), [])
@@ -725,6 +727,7 @@ def _selftest() -> int:
         got_gap: object = "未抛错"
     except ChartNarrativeError as exc:
         got_gap = [cid for cid, _ in exc.gaps]
+    # [C2-selftest] C2 站点叙事需要它：缺对外叙事的盘必须打红并点名（负例落点：紧邻下面这行断言）
     expect("CHARTS 缺对外叙事 -> 抛 ChartNarrativeError 且点名", got_gap, ["blank"])
     expect("显式放行（allow_unnarrated）才放行缺叙事盘",
            check_narrative([ChartSpec("blank", "", ok_path)], allow_unnarrated=True, log=False), None)

@@ -65,6 +65,13 @@ jobs:
         run: python scripts/check-criteria-parity.py
       - name: 判据↔断言自测（缺断言/死链/标签白挂/编号重复/表解析为空必红）
         run: python scripts/check-criteria-parity.py --selftest
+      # 判据的负例真被 CI 执行：上一步只证明「标记贴住断言」，证明不了「那条断言真被执行过」。
+      # 每条 C 判据的负例必须落在某个脚本的 --selftest 里，且 CI 真的用 --selftest 跑了那个脚本
+      # （该步骤不得 continue-on-error，脚本自己也得认这个参数，否则负例一次都没跑）。
+      - name: 判据负例真被 CI 执行（C 编号 → selftest 落点 → CI 真跑）
+        run: python scripts/check-criteria-selftest.py
+      - name: 判据负例闭环自测（无落点/死链/不在 selftest/标签白挂/CI 未跑/continue-on-error/不认参数/表空 必红）
+        run: python scripts/check-criteria-selftest.py --selftest
       - name: 静态站数据未漂移
         run: python scripts/check-site-drift.py
       # 负例自测：图表集合 / 顺序 / 字段 / 顶层字段 / 缺盘留痕 / charts.js 格式异常都必须打红，

@@ -163,6 +163,35 @@ C4（进集合后判据仍在喊真话）不新增机制，而是把已有负例
 
 新增判据时的手顺序：先在本文写上 C 编号 → 在代码里写出会打红的断言 → 把 `# [Cx]` 贴在断言上方 → 跑本检查。
 
+### 判据的负例真被 CI 执行（2026-12-05）
+
+上一节只证明「标记贴住断言」，证不了「那条断言真被执行过」——负例可能写在一个 CI 根本不跑
+的脚本里，或那个步骤带着 `continue-on-error`（失败不阻断，等于没跑）。现在由
+`scripts/check-criteria-selftest.py` 把三段绑成一条链：
+
+- 文档侧：本文「准入判据」表里的每个 `C编号`（与上一节同一份表，解析口径复用 `check-criteria-parity.py`，不另写一份）；
+- 代码侧：`scripts/*.py`、`web/*.py` 里的 `# [C1-selftest]` 标记——必须落在某个 `def _selftest` 函数体内，
+  且紧邻 `expect(...)`/`assert`/`raise`（标签不许白挂）；
+- CI 侧：`.github/workflows/ci.yml` 里必须真跑该文件的 `--selftest`，该步骤不得 `continue-on-error`，
+  且该文件自己得认得 `--selftest` 这个参数（参数被忽略、脚本照常退出 0 的情形也算没跑）。
+
+标记本身就是「这条判据的负例住在哪个脚本的 selftest」这份记录——不另设清单文件，免得清单与代码各走各的：
+
+- `C1` 生盘独立 → `scripts/build_site.py --selftest`：「产物内 birthInfo 重复 -> 抛 DuplicateBirthError 且点名两盘」
+- `C2` 站点叙事需要它 → `scripts/build_site.py --selftest`：「CHARTS 缺对外叙事 -> 抛 ChartNarrativeError 且点名」
+- `C3` 公开可暴露 → `scripts/build_site.py --selftest`：「公开盘 fixture 带 note -> 抛 InternalMarkError」
+- `C4` 进集合后判据仍在喊真话 → `web/server.py --selftest`：「calibration 盘存在但不在 CHARTS 时不上演示页」
+
+> 别把上面这份落点表写成 `| C1 | ... |` 的表格：判据表解析器扫的是全文里 `| C编号 |` 开头的行，
+> 多一张表就等于把同一条判据定义了两遍，两个检查都会打红。
+
+八类断链各自必红（判据无落点、标记死链、不在 selftest 函数体内、标签白挂、CI 没跑那个 selftest、
+CI 步骤 continue-on-error、文件不认 `--selftest` 参数、判据表解析为空），自带负例自测：
+`python scripts/check-criteria-selftest.py --selftest`。
+
+新增判据时的手顺序（接上一节）：先在本文写上 C 编号 → 在代码里写出会打红的断言 → 把 `# [Cx]` 贴在断言上方 →
+在同一个 `def _selftest` 里贴上 `# [Cx-selftest]` → 确认 CI 用 `--selftest` 跑了那个脚本 → 跑本检查。
+
 ### 何时重议（满足任一才翻案）
 
 1. 真要做公开的「高/低共同体感 A/B 对照」：另建独立 `birthInfo` 的对照盘（或做成一页对照视图而非两张独立盘），并同步改本判据、

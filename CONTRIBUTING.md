@@ -29,6 +29,10 @@ python scripts/check-matter-lexicon.py --selftest # 负例自测（CRLF 只归�
 python scripts/check-site-drift.py                # 静态站数据与生成结果一致（集合/顺序/字段/顶层字段/缺盘留痕）
 python scripts/check-site-drift.py --selftest     # 负例自测（格式异常必红，BOM/无分号/空白变体放行）
 python scripts/build_site.py --selftest           # 缺盘纪律自测（缺仓内必需盘必红，缺本地私有盘必入 missing_charts）
+python scripts/check-criteria-parity.py           # 文档判据表 ↔ 代码断言标记一致（缺断言/死链/标签白挂必红）
+python scripts/check-criteria-parity.py --selftest # 判据↔断言规则的负例自测
+python scripts/check-criteria-selftest.py       # 判据的负例真被 CI 执行（C 编号 → selftest 落点 → CI 真跑）
+python scripts/check-criteria-selftest.py --selftest # 负例自测（八类断链必红：CI 未跑/continue-on-error 等）
 ```
 
 缺 fixture 不再静默 skip：仓内必需盘缺了构建直接打红且不写 `charts.js`；本地私有盘（`fixtures/real-1990/`，
