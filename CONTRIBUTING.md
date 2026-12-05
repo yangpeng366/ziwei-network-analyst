@@ -33,6 +33,8 @@ python scripts/check-criteria-parity.py           # 文档判据表 ↔ 代码�
 python scripts/check-criteria-parity.py --selftest # 判据↔断言规则的负例自测
 python scripts/check-criteria-selftest.py       # 判据的负例真被 CI 执行（C 编号 → selftest 落点 → CI 真跑）
 python scripts/check-criteria-selftest.py --selftest # 负例自测（八类断链必红：CI 未跑/continue-on-error 等）
+python scripts/check-selftest-coverage.py         # 无孤儿 selftest：仓内每个认 --selftest 的脚本都得被 CI 真跑
+python scripts/check-selftest-coverage.py --selftest # 负例自测（孤儿 selftest / continue-on-error 必红）
 ```
 
 缺 fixture 不再静默 skip：仓内必需盘缺了构建直接打红且不写 `charts.js`；本地私有盘（`fixtures/real-1990/`，

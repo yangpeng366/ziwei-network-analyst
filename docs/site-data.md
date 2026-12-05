@@ -189,6 +189,9 @@ C4（进集合后判据仍在喊真话）不新增机制，而是把已有负例
 CI 步骤 continue-on-error、文件不认 `--selftest` 参数、判据表解析为空），自带负例自测：
 `python scripts/check-criteria-selftest.py --selftest`。
 
+反向的漏洞另由 `scripts/check-selftest-coverage.py` 守：仓内每个认 `--selftest` 的脚本（不止本节这四个 C）
+都得被 CI 真跑，否则那个 selftest 就是孤儿——负例一次都没执行过，规则却「看起来有守着」。
+
 新增判据时的手顺序（接上一节）：先在本文写上 C 编号 → 在代码里写出会打红的断言 → 把 `# [Cx]` 贴在断言上方 →
 在同一个 `def _selftest` 里贴上 `# [Cx-selftest]` → 确认 CI 用 `--selftest` 跑了那个脚本 → 跑本检查。
 

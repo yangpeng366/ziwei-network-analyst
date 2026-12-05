@@ -72,6 +72,13 @@ jobs:
         run: python scripts/check-criteria-selftest.py
       - name: 判据负例闭环自测（无落点/死链/不在 selftest/标签白挂/CI 未跑/continue-on-error/不认参数/表空 必红）
         run: python scripts/check-criteria-selftest.py --selftest
+      # 反向守门：仓内每个认 --selftest 的脚本都必须被 CI 真跑。上一步查的是正向
+      # （「判据 → 负例落点 → CI 跑落点文件」），反向的漏洞是：脚本自个儿写了 --selftest，
+      # CI 压根没跑它——那个负例一次都没执行过，规则却「看起来有守着」。孤儿即打红。
+      - name: selftest 无孤儿（仓内每个认 --selftest 的脚本都得被 CI 真跑）
+        run: python scripts/check-selftest-coverage.py
+      - name: selftest 覆盖自测（孤儿 selftest / continue-on-error 必红）
+        run: python scripts/check-selftest-coverage.py --selftest
       - name: 静态站数据未漂移
         run: python scripts/check-site-drift.py
       # 负例自测：图表集合 / 顺序 / 字段 / 顶层字段 / 缺盘留痕 / charts.js 格式异常都必须打红，

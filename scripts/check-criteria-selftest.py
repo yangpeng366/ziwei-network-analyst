@@ -57,7 +57,9 @@ RUN_BLOCK = re.compile(r"^(\s*)run:\s*\|\s*$")
 RUN_ONE = re.compile(r"^\s*run:\s*(\S.*)$")
 CONT_ON_ERROR = re.compile(r"^\s*continue-on-error:\s*(\S.*)$")
 STEP_START = re.compile(r"^(\s*)-\s+(.*)$")
-PY_SELFTEST = re.compile(r"python3?\s+([^\s]+\.py)\s+--selftest")
+# 「CI 用 --selftest 跑了哪个脚本」。python / python3 / python3.11 都算；
+# python 与脚本路径之间允许夹运行参数（-u / -X utf8 等），否则换种写法就被误判成「没跑」。
+PY_SELFTEST = re.compile(r"python[\d.]*\s+(?:-\S+\s+)*([^\s]+\.py)\s+--selftest")
 
 
 class Marker(NamedTuple):
@@ -312,6 +314,8 @@ def _selftest() -> int:
     cases: list[tuple[str, str, str, str, str, list[str]]] = [
         # (名称, 判据表, 代码文件路径, 代码, CI, 期望命中的问题关键词)
         ("齐备 -> 放行", doc, "scripts/a.py", ok_code, ok_ci, []),
+        ("CI 用 python -u 跑也算真跑 -> 放行", doc, "scripts/a.py", ok_code,
+         ok_ci.replace("run: python scripts/a.py", "run: python -u scripts/a.py"), []),
         ("判据无负例落点 -> 红", doc, "scripts/a.py",
          "def _selftest():\n    pass\n", ok_ci, ["没有负例落点"]),
         ("负例标记死链（文档无此判据）-> 红", doc, "scripts/a.py",
