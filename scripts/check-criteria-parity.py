@@ -36,6 +36,9 @@ TAG = re.compile(r"\[(C\d+)\]")
 ASSERT_LINE = re.compile(r"(expect\(|^\s*raise\s|^\s*assert\s|check_[a-z_]+\(|_emit_or_raise\()")
 WINDOW = 6
 
+# 守门契约（scripts/check-rule-wiring.py 会验）：生产入口必须真调这些规则并消费其返回值。
+PRODUCTION_RULES = ("check_parity", "parse_criteria", "scan_tags")
+
 
 class Tag(NamedTuple):
     """一条代码标记：文件、行号（1 起）、判据编号、标记后面 WINDOW 行内有没有断言。"""

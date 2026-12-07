@@ -48,6 +48,9 @@ ALLOW_PS1 = re.compile(r"no-repo-paths:\s*allow", re.IGNORECASE)
 # 围栏代码块：``` 或 ~~~ 开头（允许最多 3 个前导空格）；块内是示例，放行
 FENCE_RE = re.compile(r"^\s{0,3}(`{3,}|~{3,})")
 
+# 守门契约（scripts/check-rule-wiring.py 会验）：生产入口必须真调这些规则并消费其返回值。
+PRODUCTION_RULES = ("check_drive_letters", "check_dot_source", "check_doc_prose")
+
 
 def _read(path: Path) -> str:
     for enc in ("utf-8-sig", "cp936", "latin-1"):

@@ -24,6 +24,9 @@ OUT = ROOT / "docs" / "matter-lexicon.md"
 BOM = b"\xef\xbb\xbf"
 DIFF_EOF = "<文件到此结束>"
 
+# 守门契约（scripts/check-rule-wiring.py 会验）：生产入口必须真调这些规则并消费其返回值。
+PRODUCTION_RULES = ("_verdict", "_first_diff", "_normalize_newlines")
+
 
 def _force_utf8_stdout() -> None:
     for stream in (sys.stdout, sys.stderr):

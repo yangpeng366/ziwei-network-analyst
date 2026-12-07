@@ -22,10 +22,12 @@ from build_site import (  # noqa: E402
     CHART_NARRATIVE_HINT,
     DUPLICATE_BIRTH_HINT,
     INTERNAL_MARK_HINT,
+    PRIVATE_BIRTH_HINT,
     ChartNarrativeError,
     DuplicateBirthError,
     InternalMarkError,
     MissingFixtureError,
+    PrivateBirthError,
     build_payload,
     collect_missing,
     format_missing,
@@ -33,6 +35,9 @@ from build_site import (  # noqa: E402
 )
 
 PREFIX = "window.ZIWEI_DATA = "
+
+# 守门契约（scripts/check-rule-wiring.py 会验）：生产入口必须真调这些规则并消费其返回值。
+PRODUCTION_RULES = ("describe_diff", "parse_payload_text")
 
 
 def _force_utf8_stdout() -> None:
@@ -246,6 +251,10 @@ def main(argv: list[str] | None = None) -> int:
     except InternalMarkError as exc:
         print("SITE DATA FAIL：{}".format(exc))
         print("  " + INTERNAL_MARK_HINT)
+        return 1
+    except PrivateBirthError as exc:
+        print("SITE DATA FAIL：{}".format(exc))
+        print("  " + PRIVATE_BIRTH_HINT)
         return 1
     except ChartNarrativeError as exc:
         print("SITE DATA FAIL：{}".format(exc))

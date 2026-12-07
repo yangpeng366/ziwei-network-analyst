@@ -37,6 +37,9 @@ from typing import NamedTuple, Sequence
 
 ROOT = Path(__file__).resolve().parents[1]
 DOC = ROOT / "docs" / "site-data.md"
+
+# 守门契约（scripts/check-rule-wiring.py 会验）：生产入口必须真调这些规则并消费其返回值。
+PRODUCTION_RULES = ("check_chain", "scan_markers", "parse_steps", "ci_selftest_scripts")
 WORKFLOW = ROOT / ".github" / "workflows" / "ci.yml"
 PARITY = ROOT / "scripts" / "check-criteria-parity.py"
 CODE_FILES = sorted([*(ROOT / "scripts").glob("*.py"), *(ROOT / "web").glob("*.py")])

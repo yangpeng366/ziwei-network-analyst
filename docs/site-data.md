@@ -113,8 +113,10 @@ C3（公开可暴露）以前也只是文字判据，靠人读；现在由构建
   交 `_emit_or_raise()`：命中 → 抛 `InternalMarkError`，CLI 打印
   `BUILD FAIL：birth 含内部标记：<盘>（<字段>）` 并退出 1，**不写** `charts.js`。
 - **真实生辰口径**：`find_private_but_required()` 抓「`fixtures/real-1990/` 下的盘被写成 `required=True`」——
-  那等于要求公开仓带上真生辰。`--selftest` 断言该列表为空、且 CHARTS 里的私有盘 `required` 全为 `False`。
-- **负例自测**：`build_site.py --selftest`（41 项）覆盖：干净 `birth` 不误报；多出 `note`（字段越界 + 值带前缀两条都报）；
+  那等于要求公开仓带上真生辰。`--selftest` 断言该列表为空、且 CHARTS 里的私有盘 `required` 全为 `False`；
+  **生产构建也守这条**（2026-12-07 起）：`build_payload` 里由 `check_private_births()` 把关，命中即抛
+  `PrivateBirthError`，构建打红且不写 `charts.js`——见下节「守门链：规则真被生产入口调用」。
+- **负例自测**：`build_site.py --selftest`（44 项）覆盖：干净 `birth` 不误报；多出 `note`（字段越界 + 值带前缀两条都报）；
   多出 `name`/`longitude`；字段值带 `calibration:` 前缀；普通地名（成都）不误报；`InternalMarkError` 点名；
   `allow_internal=True` 才放行；端到端（出口）把带 `note`/`name`/`longitude` 的 fixture 喂进 `build_payload`，
   断言产物 `birth` 的键正好是白名单六个；端到端（源头）公开盘 fixture 带 `note` 必红、私有盘同样内容不报；
@@ -207,6 +209,42 @@ CI 步骤 continue-on-error、文件不认 `--selftest` 参数、判据表解析
 ```powershell
 python web/server.py --list-fixtures        # 不起服务，直接看可选盘 + 缺盘
 python web/server.py --selftest             # 盘清单只认 CHARTS 的负例自测（CI 跑这条）
+```
+
+## 守门链：规则真被生产入口调用（2026-12-07）
+
+前面几节能证明「规则写了」「负例被 CI 跑了」「selftest 不孤儿」，但都没证明一件事：
+**生产入口真的调了那条规则**。实测过的症状：把 `scripts/check-site-drift.py` 的生产入口改成不调规则
+（`diff = None`），`python scripts/check-site-drift.py` 与 `--selftest` 两步 CI 仍全绿——
+规则被改成永远 OK，selftest 却查不出来。
+
+现在由 `scripts/check-rule-wiring.py` 补这一刀（静态调用图，AST 分析），七条判定：
+
+1. 守门脚本 = 同时具备 selftest 入口、`--selftest` 参数字面量、`main` 入口的 `scripts/*.py` 与 `web/*.py`；
+2. 声明义务：每个守门脚本必须声明 `PRODUCTION_RULES`（它承诺由生产入口执行的规则函数名），
+   没声明 / 声明为空 / 名字对不上函数 → 红；
+3. 生产可达：声明的规则函数必须能从 `main()` 到达，且路径不得经过 selftest 分支（否则等于「只有自测在用」）→ 红；
+4. 取值消费：生产路径上的调用必须消费返回值，裸调用（把结果丢了）等同没调 → 红；
+5. 漏声明扫尾：名字像规则（`find_` / `check_` / `verify_` / `describe_` / `detect_` 前缀）却只在 selftest 里被用的函数，
+   要么接进生产路径，要么在 def 行标 `# [test-only]` 说明它只是测试夹具 → 红；
+6. 声明表失真：规则函数已在生产路径上跑，却没进 `PRODUCTION_RULES` → 红；
+7. 守门本身失效：仓内一个守门脚本都认不出来 → 红。
+
+已知边界（静态分析的固有局限）：抓得住「不调规则」与「调了不用结果」，抓不住「调用之后又被覆盖」——
+那类语义突变靠 selftest 与评审兜底。
+
+### 本轮抓到的真洞：C3 真实生辰口径（已修）
+
+新守门第一遍就抓出一个真洞：`find_private_but_required()`（C3 真实生辰口径）以前**只在 selftest 里断言**，
+生产构建根本不查——本地把真生辰盘改成 `required=True`，构建照样把真实生辰写进 `charts.js` 并随 Pages 公开出去。
+现在它接进了生产路径：`build_payload` 里由 `check_private_births()` 把关，命中即抛 `PrivateBirthError`，
+构建打红且不写 `charts.js`；显式 `--allow-internal-marks` 才降级为 WARN（与 C3 其余两道口子同一个放行口）。
+
+### 命令
+
+```powershell
+python scripts/check-rule-wiring.py           # 规则真被生产入口调用（生产不调规则 / 只调不消费 / 漏声明 必红）
+python scripts/check-rule-wiring.py --selftest # 负例自测（12 项）
 ```
 
 ## 回滚

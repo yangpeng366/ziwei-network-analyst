@@ -80,6 +80,10 @@ INTERNAL_MARK_HINT = (
 )
 # 真实生辰只准待在 gitignore 的本地私有盘里（required=False）：改成 required=True 就等于要求公开仓带上真生辰。
 PRIVATE_FIXTURE_DIRS = ("fixtures/real-1990/",)
+PRIVATE_BIRTH_HINT = (
+    "修法：把私有盘的 required 改回 False（真实生辰不该进公开仓）；"
+    "确要生成带真实生辰的产物请显式加 --allow-internal-marks（会 WARN，勿提交）"
+)
 
 # C2 站点叙事需要它（docs/site-data.md「准入判据」）：CHARTS 是给外人看的展品集合，不是回归器材柜。
 # 展品必须有一句外人看得懂的称呼，且不能从器材目录里搬来充数。
@@ -88,6 +92,19 @@ INTERNAL_LABEL_WORDS = ("校准", "calibration", "回归", "器材", "内部", "
 CHART_NARRATIVE_HINT = (
     "修法：给这张盘换一句给外人看的 label，或把它放回 fixtures/calibration/ 当回归器材；"
     "确要生成请显式加 --allow-unnarrated（会 WARN）"
+)
+
+# 守门契约（scripts/check-rule-wiring.py 会验）：下面这些规则函数必须由生产入口真正调用，
+# 且返回值要被消费。新增规则函数请一并写进这里，否则守门先红。
+PRODUCTION_RULES = (
+    "collect_missing",
+    "check_narrative",
+    "check_private_births",
+    "find_duplicate_births",
+    "find_fixture_marks",
+    "find_internal_marks",
+    "find_narrative_gaps",
+    "find_private_but_required",
 )
 
 
@@ -123,6 +140,19 @@ class InternalMarkError(RuntimeError):
         self.marks = [(str(cid), str(detail)) for cid, detail in marks]
         detail = "；".join("{}（{}）".format(cid, d) for cid, d in self.marks)
         super().__init__("birth 含内部标记：" + detail)
+
+
+class PrivateBirthError(RuntimeError):
+    """C3 真实生辰口径被破坏：本地私有 fixture 被声明 required=True：拒绝生成。
+
+    fixtures/real-1990/ 是 gitignore 的本地私有盘（真实生辰不进公开仓）。把它写成
+    required=True，构建就会把真实生辰写进 charts.js 并随 Pages 公开出去。
+    """
+
+    def __init__(self, offenders: Sequence[tuple[str, str]]) -> None:
+        self.offenders = [(str(cid), str(detail)) for cid, detail in offenders]
+        detail = "；".join("{}（{}）".format(cid, d) for cid, d in self.offenders)
+        super().__init__("私有 fixture 被声明 required=True：" + detail)
 
 
 def birth_key(birth: dict | None) -> tuple:
@@ -193,7 +223,7 @@ def _emit_or_raise(marks: Sequence[tuple[str, str]], allow_internal: bool = Fals
             print("  - {}（{}）".format(cid, detail), file=sys.stderr)
 
 
-def check_public_births(charts: Sequence[dict], allow_internal: bool = False, log: bool = True) -> None:
+def check_public_births(charts: Sequence[dict], allow_internal: bool = False, log: bool = True) -> None:  # [test-only] 薄封装：判红由 find_internal_marks + _emit_or_raise 承担，二者生产可达
     """C3 断言：产物 birth 带内部标记 -> 抛 InternalMarkError；显式放行才 WARN。"""
     _emit_or_raise(find_internal_marks(charts), allow_internal=allow_internal, log=log)
 
@@ -230,6 +260,28 @@ def find_private_but_required(charts: Sequence[ChartSpec] | None = None) -> list
         for spec in specs
         if spec.required and any(rel_path(spec.path).startswith(d) for d in PRIVATE_FIXTURE_DIRS)
     ]
+
+
+def check_private_births(specs: Sequence[ChartSpec] | None = None,
+                       allow_internal: bool = False, log: bool = True) -> None:
+    """C3 真实生辰口径断言：私有 fixture 被声明 required=True -> 抛 PrivateBirthError。
+
+    这条以前只有 --selftest 断言，生产构建根本不查（洞）：真生辰盘一被改成 required=True，
+    本地构建就会把真实生辰写进 charts.js。显式放行才 WARN。
+    """
+    offenders = [
+        (cid, "私有 fixture 被声明 required=True（公开仓会带上真实生辰）")
+        for cid in find_private_but_required(specs)
+    ]
+    if not offenders:
+        return
+    if not allow_internal:
+        raise PrivateBirthError(offenders)
+    if log:
+        print("WARN 私有 fixture 被声明 required=True（--allow-internal-marks 放行，勿提交此产物）：",
+              file=sys.stderr)
+        for cid, why in offenders:
+            print("  - {}（{}）".format(cid, why), file=sys.stderr)
 
 
 def find_narrative_gaps(specs: Sequence[ChartSpec] | None = None) -> list[tuple[str, str]]:
@@ -339,6 +391,10 @@ def build_payload(
         for spec in missing_local:
             print("WARN 缺本地私有 fixture：{}（{}）：已记入 missing_charts".format(
                 spec.id, rel_path(spec.path)), file=sys.stderr)
+    # [C3] 真实生辰口径：私有 fixture 被声明 required=True = 要求公开仓带上真实生辰。
+    # 这条以前只有 --selftest 断言，生产构建根本不查——真生辰盘一被改成 required=True，
+    # 本地构建就把真实生辰写进 charts.js 并随 Pages 公开出去。
+    check_private_births(specs, allow_internal=allow_internal, log=log)
     missing_ids = {s.id for s in missing_required} | {s.id for s in missing_local}
 
     out_charts = []
@@ -534,6 +590,10 @@ def main(argv: list[str] | None = None) -> int:
         print("BUILD FAIL：{}，拒绝写 {}".format(exc, rel_path(OUT)))
         print("  " + INTERNAL_MARK_HINT)
         return 1
+    except PrivateBirthError as exc:
+        print("BUILD FAIL：{}，拒绝写 {}".format(exc, rel_path(OUT)))
+        print("  " + PRIVATE_BIRTH_HINT)
+        return 1
     except ChartNarrativeError as exc:
         print("BUILD FAIL：{}，拒绝写 {}".format(exc, rel_path(OUT)))
         print("  " + CHART_NARRATIVE_HINT)
@@ -702,6 +762,23 @@ def _selftest() -> int:
                                allow_internal=True, log=False), None)
     # C3 另一半：真实生辰只能在 gitignore 的本地私有盘（required=False），不得被改成必需公开盘
     expect("私有目录 fixture 不得 required=True（否则公开仓带真生辰）", find_private_but_required(), [])
+    # C3 真实生辰口径（生产也守）：私有 fixture 被声明 required=True 时，构建必须打红
+    private_specs = [ChartSpec("real-x", "私有盘",
+                            ROOT / "fixtures" / "real-1990" / "1990-01-01-0-male.json",
+                            required=True)]
+    expect("私有盘 required=True 被点名", find_private_but_required(private_specs), ["real-x"])
+    try:
+        check_private_births(private_specs)
+        got_private: object = "未抛错"
+    except PrivateBirthError as exc:
+        got_private = [cid for cid, _ in exc.offenders]
+    expect("私有盘 required=True -> 抛 PrivateBirthError 且点名", got_private, ["real-x"])
+    try:
+        check_private_births(private_specs, allow_internal=True, log=False)
+        got_private = "放行"
+    except PrivateBirthError:
+        got_private = "仍抛错"
+    expect("显式放行（allow_internal）才放行私有真生辰", got_private, "放行")
     expect("CHARTS 里的公开盘 fixture 不带 note/calibration 标记", find_fixture_marks(), [])
     expect("CHARTS 里的私有盘仍是 required=False",
            [s.required for s in CHARTS if rel_path(s.path).startswith(PRIVATE_FIXTURE_DIRS)],

@@ -35,6 +35,9 @@ GEN = ENGINE / "scripts" / "gen-one-for-ui.ts"
 HOST = "127.0.0.1"
 PORT = int(os.environ.get("ZIWEI_DEMO_PORT", "8765"))
 
+# 守门契约（scripts/check-rule-wiring.py 会验）：生产入口必须真调这些规则并消费其返回值。
+PRODUCTION_RULES = ("list_fixtures", "missing_fixtures")
+
 
 def _sweep_range(qs) -> tuple[int, int] | None:
     frm = (qs.get("from") or [None])[0]

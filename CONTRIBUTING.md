@@ -35,6 +35,8 @@ python scripts/check-criteria-selftest.py       # 判据的负例真被 CI 执�
 python scripts/check-criteria-selftest.py --selftest # 负例自测（八类断链必红：CI 未跑/continue-on-error 等）
 python scripts/check-selftest-coverage.py         # 无孤儿 selftest：仓内每个认 --selftest 的脚本都得被 CI 真跑
 python scripts/check-selftest-coverage.py --selftest # 负例自测（孤儿 selftest / continue-on-error 必红）
+python scripts/check-rule-wiring.py             # 规则真被生产入口调用（生产不调规则 / 只调不消费 / 漏声明 必红）
+python scripts/check-rule-wiring.py --selftest   # 负例自测（生产不调规则 / 裸调用丢返回值 / 漏声明 / 声明失真 必红）
 ```
 
 缺 fixture 不再静默 skip：仓内必需盘缺了构建直接打红且不写 `charts.js`；本地私有盘（`fixtures/real-1990/`，

@@ -38,6 +38,9 @@ CODE_FILES = sorted([*(ROOT / "scripts").glob("*.py"), *(ROOT / "web").glob("*.p
 # （_selftest / selftest / run_selftest 都算，别把命名风格当契约）。
 SELFTEST_DEF = re.compile(r"^\s*def\s+\w*selftest\w*\s*\(")
 
+# 守门契约（scripts/check-rule-wiring.py 会验）：生产入口必须真调这些规则并消费其返回值。
+PRODUCTION_RULES = ("check_coverage", "selftest_capable")
+
 
 def _force_utf8_stdout() -> None:
     for stream in (sys.stdout, sys.stderr):

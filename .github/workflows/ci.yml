@@ -79,6 +79,12 @@ jobs:
         run: python scripts/check-selftest-coverage.py
       - name: selftest 覆盖自测（孤儿 selftest / continue-on-error 必红）
         run: python scripts/check-selftest-coverage.py --selftest
+      # 守门调用链：规则真被生产入口调用。selftest 绿但生产入口不调规则时必须打红——
+      # 实测把 check-site-drift 的生产入口改成不调规则（diff = None），它自己的两步 CI 仍全绿。
+      - name: 规则真被生产入口调用（生产可达 + 取值消费 + 漏声明/失真打红）
+        run: python scripts/check-rule-wiring.py
+      - name: 规则调用链自测（生产不调规则 / 只调不消费 / 漏声明 必红）
+        run: python scripts/check-rule-wiring.py --selftest
       - name: 静态站数据未漂移
         run: python scripts/check-site-drift.py
       # 负例自测：图表集合 / 顺序 / 字段 / 顶层字段 / 缺盘留痕 / charts.js 格式异常都必须打红，
