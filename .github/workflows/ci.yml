@@ -109,3 +109,8 @@ jobs:
         run: python scripts/check-retrieval-index.py
       - name: 检索锚句自测（源侧证据失效/零命中/命中错文件 必红）
         run: python scripts/check-retrieval-index.py --selftest
+      # F1 口径语义验：受控扰动，把「关系宫内算满权 / 三方溢出弱计 / 忌重罚」变成可执行断言。
+      # 上一条 test-f1-regression 只验合成盘的序关系（那三张盘是照着 F1 值手工造的），
+      # 语义被改坏（如三方溢出改成等权）时它照样绿——这条才盯住口径本身。
+      - name: F1 口径语义验（满权 / 弱计 / 别处零影响 / 忌重罚）
+        run: python scripts/test-f1-semantics.py

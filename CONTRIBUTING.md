@@ -15,9 +15,12 @@
 
 ```powershell
 python scripts/test-f1-regression.py
+python scripts/test-f1-semantics.py
 ```
 
-它会校验 高协作 > 样本 > 低协作 的排序。挂了不要提交。
+第一条校验 高协作 > 样本 > 低协作 的**排序**（合成盘造的，验的是标签）；
+第二条用**受控扰动**验 F1 口径**语义**（关系宫内满权 / 三方溢出弱计 / 别处零影响 / 忌重罚）。
+两条都挂了不要提交；口径明细见 `docs/core-factors.md`。
 
 ## 提交前自检
 
