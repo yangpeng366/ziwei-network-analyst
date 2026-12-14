@@ -101,3 +101,11 @@ jobs:
         run: python scripts/test-prompt-slim.py
       - name: 静态站结构自检（元素 id 齐备）
         run: python scripts/test-static-page.py
+      # 检索锚句的源侧证据：文档里宣称「命中某文件」的那句话，必须逐字在 docs 里。
+      # 2026-12-15 实测：xerj 索引只剩一份 site-data.md 时，「检索可用」静默失效了三周，
+      # 而仓内没有任何检查抓得到（check-matter-lexicon / check-site-drift 只比对仓内文件）。
+      # 在活那一半（--live）需节点在跑，本地跑；CI 只跑离线这一半。
+      - name: 检索锚句源侧证据（docs 原句在不在）
+        run: python scripts/check-retrieval-index.py
+      - name: 检索锚句自测（源侧证据失效/零命中/命中错文件 必红）
+        run: python scripts/check-retrieval-index.py --selftest

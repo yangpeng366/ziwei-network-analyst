@@ -37,6 +37,8 @@ python scripts/check-selftest-coverage.py         # 无孤儿 selftest：仓内�
 python scripts/check-selftest-coverage.py --selftest # 负例自测（孤儿 selftest / continue-on-error 必红）
 python scripts/check-rule-wiring.py             # 规则真被生产入口调用（生产不调规则 / 只调不消费 / 漏声明 必红）
 python scripts/check-rule-wiring.py --selftest   # 负例自测（生产不调规则 / 裸调用丢返回值 / 漏声明 / 声明失真 必红）
+python scripts/check-retrieval-index.py           # 检索锚句的源侧证据还在 docs 里（索引烂掉时靠 --live 在活核对）
+python scripts/check-retrieval-index.py --selftest # 负例自测（源侧证据失效 / 零命中 / 命中错文件 必红）
 ```
 
 缺 fixture 不再静默 skip：仓内必需盘缺了构建直接打红且不写 `charts.js`；本地私有盘（`fixtures/real-1990/`，
