@@ -24,6 +24,8 @@ CASES = [
     ("sample", ROOT / "fixtures" / "sample-chart.json"),
     ("high", ROOT / "fixtures" / "calibration" / "community-high.json"),
     ("low", ROOT / "fixtures" / "calibration" / "community-low.json"),
+    # 四化层自洽、关系宫内有自化的口径实验盘（见 docs/core-factors.md「自化口径」）
+    ("selfsihua", ROOT / "fixtures" / "calibration" / "community-selfsihua.json"),
 ]
 
 

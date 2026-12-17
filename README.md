@@ -97,6 +97,7 @@ $env:ZIWEI_ENGINE_ROOT = "D:\gitAll\ziwei-doushu"
 4. 六亲、婚恋、健康「参考受限」
 5. 语料只引用位置作 prompt 参考，不用断语软标签反推因子分数
 6. F1 共同体感的判别力只在合成盘与受控扰动上验过，真实盘尚未验证（口径与实测见 [docs/core-factors.md](docs/core-factors.md)）
+7. F3 冲击脆弱的口径同样只在合成盘与受控扰动上验过；自化（宫干自转）在 F1 里与外宫同档，不按关系宫内的满权算（口径见 [docs/core-factors.md](docs/core-factors.md)）
 
 ## 许可
 

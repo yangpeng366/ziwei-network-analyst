@@ -21,11 +21,12 @@
 3. 防「别处有禄」虚高     -> 四方打不到任何关系宫的外宫，禄对 F1 **精确零影响**
 4. 忌直接切割重罚         -> 关系宫内的忌，F1 大降；外宫（打到关系宫）的忌次之（降得轻于关系宫）
 
-已知边界（不在此断言，只记录）
-----------------------------
-自化（宫干自转）边在实现里没有 `source`，故**关系宫内的自化禄按「弱计」计入**（实测占满权 0.32），
-与「关系宫内算满权」的措辞有出入。断言它等于把这条出入固化成契约；而改它要连带重校准
-校准快照与 `docs/data/charts.js`，故只记录、不锁死（见 `docs/core-factors.md`）。
+自化口径（2026-12-17 定案：口径收窄，不改实现）
+--------------------------------------
+自化（宫干自转）边在实现里没有 `source`，故关系宫内的自化**不按满权算**：
+自化禄与「外宫溢出禄」同档（弱计），自化忌与「外宫（触关系宫）的忌」同档。
+这一轮已定案：口径收窄、不改实现（理由与实测见 `docs/core-factors.md`「自化口径」一节），
+故此处把「自化 == 外宫档」锁成断言——口径变了必须先改这里，而不是让数字悄悄变。
 
 用法：
   python scripts/test-f1-semantics.py
@@ -110,6 +111,22 @@ def perturb(chart: dict, palace_name: str, star_index: int, op: str) -> dict:
     return out
 
 
+def add_selfsihua(chart: dict, palace_name: str, star_name: str, op: str) -> dict:
+    """给某宫加一条自化标记（宫干自转）；同一颗星已有标记则改写，不重复加边。"""
+    out = copy.deepcopy(chart)
+    for palace in out["palaces"]:
+        if palace["name"] != palace_name:
+            continue
+        marks = palace.setdefault("selfSihua", [])
+        for mark in marks:
+            if mark.get("starName") == star_name:
+                mark["siHua"] = op
+                return out
+        marks.append({"starName": star_name, "siHua": op})
+        return out
+    raise KeyError(palace_name)
+
+
 def free_stars(chart: dict) -> list[tuple[str, int, str, int]]:
     """尚未带四化的星：(宫名, 下标, 星名, 宫支)。只扰动这些，得到的都是「新增一条边」。"""
     out = []
@@ -162,6 +179,13 @@ def main() -> int:
                           ("外宫(触关系宫) 忌", spill_ji), ("外宫(不触关系宫) 禄", none)):
         print("  {:<20} delta={:+.5f}  [{}]".format(label, probe.delta, probe.kind))
 
+    # 自化口径（2026-12-17 定案）：自化边无 source，与外宫同档，不按关系宫内的满权/重罚算
+    direct_palace, _direct_index, direct_star, _direct_branch = reps["direct"]
+    self_lu = f1_of(run_conversion(add_selfsihua(chart, direct_palace, direct_star, "禄"))) - base_f1
+    self_ji = f1_of(run_conversion(add_selfsihua(chart, direct_palace, direct_star, "忌"))) - base_f1
+    print("  {:<20} delta={:+.5f}  [{}]".format("关系宫内 自化禄", self_lu, "self"))
+    print("  {:<20} delta={:+.5f}  [{}]".format("关系宫内 自化忌", self_ji, "self"))
+
     failures: list[str] = []
 
     def want(ok: bool, message: str) -> None:
@@ -198,12 +222,27 @@ def main() -> int:
          "外宫（其四方打到关系宫）的忌应次之：降幅小于关系宫内的忌，实测 外宫={:+.5f} 关系宫={:+.5f}"
          .format(spill_ji.delta, direct_ji.delta))
 
+    # 5. 自化口径（2026-12-17 定案）：关系宫内的自化与外宫同档，不按满权/重罚算
+    want(abs(self_lu - spill.delta) < EPS,
+         "关系宫内的自化禄应与外宫溢出禄同档（自化边无 source，按弱计），实测 自化={:+.5f} 外宫={:+.5f}"
+         .format(self_lu, spill.delta))
+    want(self_lu < direct.delta * 0.5,
+         "关系宫内的自化禄远小于满权（口径：自化按弱计，不按满权），实测 自化={:+.5f} 满权={:+.5f}"
+         .format(self_lu, direct.delta))
+    want(abs(self_ji - spill_ji.delta) < EPS,
+         "关系宫内的自化忌应与外宫（触关系宫）的忌同档（自化边无 source），实测 自化={:+.5f} 外宫={:+.5f}"
+         .format(self_ji, spill_ji.delta))
+    want(abs(self_ji) < abs(direct_ji.delta),
+         "关系宫内的自化忌应轻于关系宫内的生年忌（自化按外宫级，不按重罚），实测 自化={:+.5f} 生年={:+.5f}"
+         .format(self_ji, direct_ji.delta))
+
     if failures:
         print("F1 SEMANTICS FAIL：{} 条不符".format(len(failures)))
         for item in failures:
             print("  - " + item)
         return 1
-    print("F1 SEMANTICS PASS：7 项（满权升 / 禄最高 / 弱计不足半 / 别处零影响 / 忌重罚 / 外宫忌次之）")
+    print("F1 SEMANTICS PASS：11 项（满权升 / 禄最高 / 弱计不足半 / 别处零影响 / 忌重罚 / 外宫忌次之 / "
+          "自化禄同外宫档 / 自化忌同外宫档）")
     return 0
 
 
