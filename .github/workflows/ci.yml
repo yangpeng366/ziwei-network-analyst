@@ -118,3 +118,6 @@ jobs:
       # 自化忌计入 / 关系宫热点加成」变成可执行断言。F3 此前连序关系都没验过。
       - name: F3 口径语义验（只有忌算数 / 本命重于时序 / 覆盖三方四正 / 自化忌计入）
         run: python scripts/test-f3-semantics.py
+      # F2 口径语义验：受控扰动，把「state × degree / 忌权加权 / top3 集中度 / 加权抬位」变成可执行断言。
+      - name: F2 口径语义验（state×degree / 忌权加权 / top3 集中度）
+        run: python scripts/test-f2-semantics.py

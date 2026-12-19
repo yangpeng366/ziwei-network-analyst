@@ -7,11 +7,14 @@
 
 1. 连转两次字节级一致 —— 证明没有时间戳/随机序/浮点噪声混进产物
 2. 与仓库基准件 *.hypergraph.json 一致 —— 算法或上游一改就立刻红
+3. fixture 自洽：currentAge 必须落在 currentDaXianIndex 那个大限的 [startAge, endAge] 内
+   （2026-12-19 加：sample 的 currentAge=36 对 index=2（24–33）→ F4 顶到 0.95、两条通路两套因子）
 
 对应本周衡量指标：fixture 转换稳定可复现。
 """
 from __future__ import annotations
 
+import json
 import subprocess
 import sys
 import tempfile
@@ -49,6 +52,24 @@ def _convert(chart: Path, out: Path) -> bytes:
     return out.read_bytes()
 
 
+def age_coherence_errors(chart_path: Path) -> list[str]:
+    """fixture 自洽：currentAge 必须落在 currentDaXianIndex 那个大限的 [startAge, endAge] 内。"""
+    data = json.loads(chart_path.read_text(encoding="utf-8"))
+    age = data.get("currentAge")
+    idx = data.get("currentDaXianIndex")
+    daxians = data.get("daXians") or []
+    if not isinstance(idx, int) or not (0 <= idx < len(daxians)):
+        return ["{}：currentDaXianIndex={!r} 越界".format(chart_path.name, idx)]
+    try:
+        start, end = int(daxians[idx].get("startAge")), int(daxians[idx].get("endAge"))
+    except (TypeError, ValueError):
+        return ["{}：大限 {} 缺 startAge/endAge".format(chart_path.name, idx)]
+    if not isinstance(age, int) or not (start <= age <= end):
+        return ["{}：currentAge={!r} 不在 currentDaXianIndex={} 的 {}–{} 岁区间内".format(
+            chart_path.name, age, idx, start, end)]
+    return []
+
+
 def main() -> int:
     _force_utf8_stdout()
     errs: list[str] = []
@@ -60,6 +81,7 @@ def main() -> int:
         if not baseline.exists():
             errs.append("缺基准件：{}".format(baseline))
             continue
+        errs.extend(age_coherence_errors(chart))
         with tempfile.TemporaryDirectory() as td:
             a = _convert(chart, Path(td) / "run1.json")
             b = _convert(chart, Path(td) / "run2.json")
@@ -79,7 +101,7 @@ def main() -> int:
         for e in errs:
             print(" - {}".format(e))
         return 1
-    print("FIXTURE REPRO PASS：{} 张 fixture 转换稳定可复现".format(len(CASES)))
+    print("FIXTURE REPRO PASS：{} 张 fixture 转换稳定可复现，currentAge 与大限自洽".format(len(CASES)))
     return 0
 
 

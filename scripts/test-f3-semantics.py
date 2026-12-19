@@ -172,7 +172,12 @@ def main() -> int:
         "{}={:.4f}".format(k, v) for k, v in base_press.items()))
 
     # ---- 1. 忌 = 关键失效算子；禄/科/权对 F3 精确零影响 ----
-    probe_palace, probe_star = "福德", "天机"
+    # 探针从「当前大限那个宫」里挑一颗无四化的星——只有它的三方四正恰等于大限组，
+    # 下面第 2 组「同一覆盖宫组、只差层」的受控对照才成立（不写死宫名，换盘也能跑）。
+    dx_branch = chart["daXians"][current_dx].get("palaceBranch")
+    probe_palace = next(p["name"] for p in chart["palaces"] if int(p["branch"]) == int(dx_branch))
+    probe_star = next(s["name"] for s in next(p for p in chart["palaces"] if p["name"] == probe_palace).get("stars", []) if not s.get("siHua"))
+    print("  探针：{}@{}".format(probe_star, probe_palace))
     d_ji = f3_of(run_conversion(set_sihua(chart, probe_palace, probe_star, "忌"))) - base_f3
     zero_ops = {}
     for op in ("禄", "科", "权"):
@@ -186,7 +191,8 @@ def main() -> int:
              "禄/科/权不该抬 F3（口径：只有忌是失效算子），实测 {} delta={:+.8f}".format(op, delta))
 
     # ---- 2. 本命层 忌 重于 时序层 忌（同一覆盖宫组，只差层） ----
-    z_chart = set_daxian_ji(chart, current_dx, "")          # 当前大限忌槽清空
+    # 基线用「全忌清空」盘（0.12）：没有既存忌压/社区加成干扰，两条边只差一层。
+    z_chart = clear_all_ji(chart)
     z_f3 = f3_of(run_conversion(z_chart))
     n_chart = set_sihua(z_chart, probe_palace, probe_star, "忌")   # 本命层挂忌
     t_chart = set_daxian_ji(z_chart, current_dx, "贪狼")           # 时序层挂忌
@@ -255,10 +261,11 @@ def main() -> int:
     # ---- 5. 自化忌计入 F3；自化禄对 F3 零影响 ----
     d_self_ji = f3_of(run_conversion(add_selfsihua(chart, "交友", "贪狼", "忌"))) - base_f3
     d_self_lu = f3_of(run_conversion(add_selfsihua(chart, "交友", "贪狼", "禄"))) - base_f3
+    d_natal_ji_same = f3_of(run_conversion(set_sihua(chart, "交友", "贪狼", "忌"))) - base_f3
     print("  自化忌 Δ={:+.5f} / 自化禄 Δ={:+.5f}".format(d_self_ji, d_self_lu))
-    want(abs(d_self_ji - d_ji) < 1e-6,
-         "自化忌应与生年忌同档计入 F3（口径：忌/自化忌），实测 自化 Δ={:+.5f} vs 生年 Δ={:+.5f}"
-         .format(d_self_ji, d_ji))
+    want(abs(d_self_ji - d_natal_ji_same) < 1e-6,
+         "自化忌应与同星生年忌同档计入 F3（口径：忌/自化忌），实测 自化 Δ={:+.5f} vs 生年 Δ={:+.5f}"
+         .format(d_self_ji, d_natal_ji_same))
     want(abs(d_self_lu) < EPS,
          "自化禄不该影响 F3（F3 只认忌），实测 delta={:+.8f}".format(d_self_lu))
 
