@@ -99,6 +99,7 @@ $env:ZIWEI_ENGINE_ROOT = "D:\gitAll\ziwei-doushu"
 6. F1 共同体感的判别力只在合成盘与受控扰动上验过，真实盘尚未验证（口径与实测见 [docs/core-factors.md](docs/core-factors.md)）
 7. F3 冲击脆弱的口径同样只在合成盘与受控扰动上验过；自化（宫干自转）在 F1 里与外宫同档，不按关系宫内的满权算（口径见 [docs/core-factors.md](docs/core-factors.md)）
 8. F2 承重星的口径（state×degree、忌/权加权、top3 集中度）同样只在合成盘与受控扰动上验过（见 [docs/core-factors.md](docs/core-factors.md)）
+9. F4 节律窗口的口径（phase_proximity：窗口边界邻近度 / 重叠 / 忌触 / 0.95 封顶）同样只在合成盘与受控扰动上验过（见 [docs/core-factors.md](docs/core-factors.md)）
 
 ## 许可
 

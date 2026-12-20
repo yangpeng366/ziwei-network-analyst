@@ -121,3 +121,6 @@ jobs:
       # F2 口径语义验：受控扰动，把「state × degree / 忌权加权 / top3 集中度 / 加权抬位」变成可执行断言。
       - name: F2 口径语义验（state×degree / 忌权加权 / top3 集中度）
         run: python scripts/test-f2-semantics.py
+      # F4 口径语义验：受控扰动，把「窗口边界 / 重叠 +0.25 / 忌触 +0.2 / 0.95 封顶 / 默认 0.35」变成可执行断言。
+      - name: F4 口径语义验（窗口边界 / 重叠 / 忌触 / 0.95 封顶）
+        run: python scripts/test-f4-semantics.py

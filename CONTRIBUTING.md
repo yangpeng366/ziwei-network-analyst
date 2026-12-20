@@ -18,13 +18,15 @@ python scripts/test-f1-regression.py
 python scripts/test-f1-semantics.py
 python scripts/test-f3-semantics.py
 python scripts/test-f2-semantics.py
+python scripts/test-f4-semantics.py
 ```
 
 第一条校验 高协作 > 样本 > 低协作 的**排序**（合成盘造的，验的是标签）；
 第二条用**受控扰动**验 F1 口径**语义**（关系宫内满权 / 三方溢出弱计 / 别处零影响 / 忌重罚 / 自化同外宫档）；
 第三条验 F3 口径**语义**（只有忌算数 / 本命重于时序 / 非活跃层零影响 / 覆盖三方四正 / 自化忌计入 / 关系宫热点加成）。
 第四条验 F2 口径**语义**（state×degree / 忌权加权 / 加权抬位 / top3 集中度 / state 倍率 / reading 阈值）。
-四条都挂了不要提交；口径明细见 `docs/core-factors.md`。
+第五条验 F4 口径**语义**（窗口边界 / 重叠 +0.25 / 忌触 +0.2 / 0.95 封顶 / 默认 0.35 / 读法阈值）。
+五条都挂了不要提交；口径明细见 `docs/core-factors.md`。
 
 ## 提交前自检
 

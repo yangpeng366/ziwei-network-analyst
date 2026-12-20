@@ -20,6 +20,7 @@ top3 集中度，全靠读代码才知道。本脚本拿 `fixtures/sample-chart.
 4. top3 集中度  —— F2 = 0.35 + 0.65 × top3 分数 / top5 分数；top 就是 keystones 前三
 5. state 改了就按比例变 —— 改亮度 → state 变 → 分数按 state 的倍率变
 6. reading 阈值 —— ≥0.7 负荷集中，否则 负荷较分散
+7. 辅星也参与排名 —— 口径「主星」已改「星曜」（所有 kind=star，含 lucky 辅星）：辅星挂忌能进 keystones
 
 已知边界（只记录，不锁死）
 --------------------------
@@ -213,12 +214,26 @@ def main() -> int:
     want(reading == ("负荷集中" if base_f2 >= 0.7 else "负荷较分散"),
          "F2 读法阈值：≥0.7 负荷集中，否则 负荷较分散；实得 score={} reading={!r}".format(base_f2, reading))
 
+    # ---- 7. 辅星也参与排名（2026-12-20 口径收窄：「主星」→「星曜」） ----
+    star_nodes = [n for n in base["hypergraph"]["nodes"] if n["kind"] == "star"]
+    lucky_players = [n for n in star_nodes if n.get("type") != "major"]
+    lucky_hit = None
+    for nn in lucky_players:
+        p7 = run_conversion(set_sihua(chart, nn.get("palace"), nn["name"], "忌"))
+        if nn["name"] in [k["name"] for k in keystones(p7)]:
+            lucky_hit = nn["name"]
+            break
+    want(lucky_hit is not None,
+         "口径写「星曜」（所有 kind=star，含辅星）：把辅星挂忌应能进 keystones，实测一颗也没进")
+    if lucky_hit:
+        print("  辅星参与排名：{} 挂忌 → 进 keystones".format(lucky_hit))
+
     if failures:
         print("F2 SEMANTICS FAIL：{} 条不符".format(len(failures)))
         for item in failures:
             print("  - " + item)
         return 1
-    print("F2 SEMANTICS PASS：6 项（state×degree / 忌权加权 / 加权抬位 / top3 集中度 / state 倍率 / reading 阈值）")
+    print("F2 SEMANTICS PASS：7 项（state×degree / 忌权加权 / 加权抬位 / top3 集中度 / state 倍率 / reading 阈值 / 辅星亦参与）")
     return 0
 
 
