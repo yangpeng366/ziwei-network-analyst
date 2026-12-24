@@ -1,7 +1,7 @@
 # NOTICE
 
 ## 本仓库（ziwei-network-analyst）
-- License: MIT
+- License: MITNC-1.0
 - Copyright: 2026 yangpeng366
 - 内容：四因子解释层、白话层、事项聚焦、可粘贴提示包、Codex Skill
 
@@ -21,5 +21,5 @@
 - 非商用；不作绝对命运断言
 
 ## Skill 开源口径
-- `skill/ziwei-network-analyst` 可随本仓库 MIT 开源
+- `skill/ziwei-network-analyst` 可随本仓库 MITNC-1.0 许可开源
 - Skill 是工作流说明书 + 护栏，不是排盘算法副本

@@ -103,5 +103,5 @@ $env:ZIWEI_ENGINE_ROOT = "D:\gitAll\ziwei-doushu"
 
 ## 许可
 
-本仓库 MIT；上游引擎 MIT；解读数据 CC BY 4.0；倪师原话非商用。详见 [NOTICE.md](NOTICE.md)。
+本仓库 MITNC-1.0；上游引擎 MIT；解读数据 CC BY 4.0；倪师原话非商用。详见 [NOTICE.md](NOTICE.md)。
 与上游差异见 [docs/vs-ziwei-doushu.md](docs/vs-ziwei-doushu.md)。
